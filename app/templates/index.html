@@ -58,6 +58,7 @@
     };
   </script>
   <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
 </head>
 <body class="bg-[#F8FAFC] text-[#0F172A] dark:bg-[#0B1120] dark:text-slate-100 font-sans antialiased selection:bg-indigo-200 dark:selection:bg-indigo-800/70">
   <div class="min-h-screen flex flex-col lg:flex-row">
@@ -488,9 +489,70 @@
     </div>
   </dialog>
 
+  <!-- Native HTML5 Dialog for Excel Analytics Dashboard -->
+  <dialog
+    id="analytics-modal"
+    class="rounded-2xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] text-slate-900 dark:text-slate-100 shadow-2xl w-[min(95vw,66rem)] max-h-[88vh] p-0 overflow-hidden"
+  >
+    <div class="flex flex-col max-h-[88vh]">
+      <header class="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-[#0F172A]/80">
+        <div class="min-w-0 flex items-center gap-2.5">
+          <span class="badge-base badge-xlsx shrink-0">XLSX</span>
+          <div class="min-w-0">
+            <h3 id="analytics-title" class="text-sm font-bold truncate">엑셀 자동 지표 대시보드</h3>
+            <p id="analytics-meta" class="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate"></p>
+          </div>
+        </div>
+        <button
+          id="analytics-close"
+          type="button"
+          class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          aria-label="대시보드 닫기"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </header>
+
+      <div id="analytics-tabs" class="px-5 pt-3 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center gap-2 overflow-x-auto bg-white dark:bg-[#111827]"></div>
+
+      <div id="analytics-body" class="p-5 overflow-y-auto custom-scroll space-y-5 flex-1">
+        <div id="analytics-kpis" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+        <div id="analytics-charts-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-slate-50/50 dark:bg-[#0F172A]/60 p-4">
+            <h4 id="analytics-chart-1-title" class="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-3"></h4>
+            <div class="relative h-60"><canvas id="analytics-chart-1"></canvas></div>
+          </div>
+          <div class="rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-slate-50/50 dark:bg-[#0F172A]/60 p-4">
+            <h4 id="analytics-chart-2-title" class="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-3"></h4>
+            <div class="relative h-60"><canvas id="analytics-chart-2"></canvas></div>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            수치 컬럼 기초 통계
+          </h4>
+          <div id="analytics-stats-wrap" class="overflow-x-auto rounded-xl border border-[#E2E8F0] dark:border-[#334155]"></div>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            데이터 미리보기 (상위 20행)
+          </h4>
+          <div id="analytics-preview-wrap" class="overflow-x-auto rounded-xl border border-[#E2E8F0] dark:border-[#334155]"></div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none" aria-live="polite"></div>
 
+  <script src="/static/analytics.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
