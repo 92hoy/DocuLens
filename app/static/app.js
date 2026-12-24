@@ -1,0 +1,859 @@
+(() => {
+  "use strict";
+
+  const THEME_STORAGE_KEY = "doculens-theme";
+
+  const state = {
+    documents: [],
+    selectedDocIds: new Set(),
+    allDocsSelected: true,
+    lastQuery: "",
+    modalRawText: "",
+  };
+
+  const els = {
+    themeToggle: document.getElementById("theme-toggle"),
+    statDocs: document.getElementById("stat-docs"),
+    statChunks: document.getElementById("stat-chunks"),
+    dropzone: document.getElementById("dropzone"),
+    fileInput: document.getElementById("file-input"),
+    uploadProgressWrap: document.getElementById("upload-progress-wrap"),
+    uploadProgressBar: document.getElementById("upload-progress-bar"),
+    uploadProgressLabel: document.getElementById("upload-progress-label"),
+    toggleSelectAll: document.getElementById("toggle-select-all"),
+    documentList: document.getElementById("document-list"),
+    filterIndicator: document.getElementById("filter-indicator"),
+    searchForm: document.getElementById("search-form"),
+    searchInput: document.getElementById("search-input"),
+    settingsTrigger: document.getElementById("settings-trigger"),
+    settingsPopover: document.getElementById("settings-popover"),
+    settingsClose: document.getElementById("settings-close"),
+    settingTopK: document.getElementById("setting-topk"),
+    settingTopKLabel: document.getElementById("setting-topk-label"),
+    settingAlpha: document.getElementById("setting-alpha"),
+    settingAlphaValue: document.getElementById("setting-alpha-value"),
+    weightBm25Label: document.getElementById("weight-bm25-label"),
+    weightTfidfLabel: document.getElementById("weight-tfidf-label"),
+    recentSearchesWrap: document.getElementById("recent-searches-wrap"),
+    recentSearchesList: document.getElementById("recent-searches-list"),
+    loadingSkeleton: document.getElementById("loading-skeleton"),
+    welcomeState: document.getElementById("welcome-state"),
+    emptyState: document.getElementById("empty-state"),
+    emptyStateMessage: document.getElementById("empty-state-message"),
+    resultsSection: document.getElementById("results-section"),
+    resultsMeta: document.getElementById("results-meta"),
+    resultsParams: document.getElementById("results-params"),
+    summaryEngineBadge: document.getElementById("summary-engine-badge"),
+    summaryContent: document.getElementById("summary-content"),
+    sourceCards: document.getElementById("source-cards"),
+    modal: document.getElementById("document-modal"),
+    modalFileBadge: document.getElementById("modal-file-badge"),
+    modalTitle: document.getElementById("modal-title"),
+    modalMeta: document.getElementById("modal-meta"),
+    modalCopy: document.getElementById("modal-copy"),
+    modalClose: document.getElementById("modal-close"),
+    modalBody: document.getElementById("modal-body"),
+    toastContainer: document.getElementById("toast-container"),
+  };
+
+  // --- Theme Management ---
+  function applyTheme(theme) {
+    const isDark = theme === "dark";
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.content = isDark ? "dark" : "light";
+    }
+    document.documentElement.classList.toggle("dark", isDark);
+  }
+
+  function toggleTheme() {
+    const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
+    applyTheme(next);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch (_) {
+      // Ignore storage errors.
+    }
+  }
+
+  window.addEventListener("storage", (event) => {
+    if (event.key === THEME_STORAGE_KEY) {
+      applyTheme(event.newValue === "dark" ? "dark" : "light");
+    }
+  });
+
+  // --- Defense-in-depth Safe Highlight Renderer (ZERO raw innerHTML sinks) ---
+  function renderHighlightedSnippet(container, htmlString) {
+    const safeStr = String(htmlString || "");
+    if ("setHTML" in Element.prototype) {
+      try {
+        container.setHTML(safeStr, {
+          sanitizer: { elements: ["mark"], attributes: [] },
+        });
+        return;
+      } catch (_) {
+        // Fall through to strict DOMParser walker below.
+      }
+    }
+
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(safeStr, "text/html");
+    const fragment = document.createDocumentFragment();
+
+    const walk = (node, target) => {
+      node.childNodes.forEach((child) => {
+        if (child.nodeType === Node.TEXT_NODE) {
+          target.appendChild(document.createTextNode(child.textContent || ""));
+        } else if (child.nodeType === Node.ELEMENT_NODE) {
+          if (child.tagName.toLowerCase() === "mark") {
+            const mark = document.createElement("mark");
+            mark.textContent = child.textContent || "";
+            target.appendChild(mark);
+          } else {
+            // Neutralize any unexpected element by preserving plain text only.
+            target.appendChild(document.createTextNode(child.textContent || ""));
+          }
+        }
+      });
+    };
+
+    walk(doc.body, fragment);
+    container.replaceChildren(fragment);
+  }
+
+  // --- Toast Notifications ---
+  function showToast(message, variant = "info") {
+    const colors = {
+      success: "bg-emerald-600 text-white border-emerald-500",
+      error: "bg-rose-600 text-white border-rose-500",
+      info: "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-700 dark:border-slate-300",
+    };
+    const toast = document.createElement("div");
+    toast.className = `pointer-events-auto rounded-xl border px-4 py-2.5 text-xs font-medium shadow-lg transition-all duration-200 ${colors[variant] || colors.info}`;
+    toast.textContent = message;
+    els.toastContainer.appendChild(toast);
+
+    setTimeout(() => {
+      toast.style.opacity = "0";
+      toast.style.transform = "translateY(4px)";
+      setTimeout(() => toast.remove(), 220);
+    }, 3200);
+  }
+
+  // --- Utilities ---
+  function formatBytes(bytes) {
+    if (!bytes) return "0 B";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function badgeClassForType(fileType) {
+    const ft = (fileType || "").toLowerCase();
+    if (ft === "pdf") return "badge-base badge-pdf";
+    if (ft === "md") return "badge-base badge-md";
+    return "badge-base badge-txt";
+  }
+
+  // --- Popover Positioning & Fallback (Progressive Enhancement) ---
+  function positionSettingsPopover() {
+    const triggerRect = els.settingsTrigger.getBoundingClientRect();
+    const popWidth = Math.min(320, window.innerWidth - 32);
+    const left = Math.max(16, Math.min(triggerRect.right - popWidth, window.innerWidth - popWidth - 16));
+    const top = Math.min(triggerRect.bottom + 10, window.innerHeight - 280);
+    els.settingsPopover.style.left = `${left}px`;
+    els.settingsPopover.style.top = `${top}px`;
+  }
+
+  function setupPopoverCompatibility() {
+    const supportsNativeInvoker = "commandForElement" in HTMLButtonElement.prototype;
+    const supportsNativePopover = Object.hasOwn(HTMLElement.prototype, "popover");
+
+    if (supportsNativePopover) {
+      els.settingsPopover.addEventListener("toggle", (event) => {
+        if (event.newState === "open") {
+          positionSettingsPopover();
+        }
+      });
+    }
+
+    // Only wire manual click toggles when native Invoker Commands or Popover are missing.
+    if (!supportsNativeInvoker || !supportsNativePopover) {
+      const toggleFallback = (forceOpen) => {
+        if (supportsNativePopover) {
+          const isOpen = els.settingsPopover.matches(":popover-open");
+          const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : !isOpen;
+          if (shouldOpen) {
+            positionSettingsPopover();
+            els.settingsPopover.showPopover();
+          } else {
+            els.settingsPopover.hidePopover();
+          }
+          return;
+        }
+        const isOpen = els.settingsPopover.classList.contains(":popover-open");
+        const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : !isOpen;
+        if (shouldOpen) {
+          positionSettingsPopover();
+          els.settingsPopover.classList.add(":popover-open");
+        } else {
+          els.settingsPopover.classList.remove(":popover-open");
+        }
+      };
+
+      els.settingsTrigger.addEventListener("click", (e) => {
+        e.preventDefault();
+        toggleFallback();
+      });
+      els.settingsClose.addEventListener("click", (e) => {
+        e.preventDefault();
+        toggleFallback(false);
+        els.settingsTrigger.focus();
+      });
+      document.addEventListener("click", (e) => {
+        if (
+          !supportsNativePopover &&
+          els.settingsPopover.classList.contains(":popover-open") &&
+          !els.settingsPopover.contains(e.target) &&
+          !els.settingsTrigger.contains(e.target)
+        ) {
+          toggleFallback(false);
+        }
+      });
+    }
+
+    window.addEventListener("resize", () => {
+      if (
+        (supportsNativePopover && els.settingsPopover.matches(":popover-open")) ||
+        els.settingsPopover.classList.contains(":popover-open")
+      ) {
+        positionSettingsPopover();
+      }
+    });
+  }
+
+  function updateSettingsLabels() {
+    const topK = Number(els.settingTopK.value);
+    const alpha = Number(els.settingAlpha.value);
+    const bm25Pct = Math.round(alpha * 100);
+    const tfidfPct = 100 - bm25Pct;
+    els.settingTopKLabel.textContent = String(topK);
+    els.settingAlphaValue.textContent = alpha.toFixed(2);
+    els.weightBm25Label.textContent = `BM25 ${bm25Pct}%`;
+    els.weightTfidfLabel.textContent = `TF-IDF ${tfidfPct}%`;
+  }
+
+  // --- API Calls ---
+  async function loadStats() {
+    try {
+      const res = await fetch("/api/stats");
+      if (!res.ok) return;
+      const data = await res.json();
+      els.statDocs.textContent = String(data.total_documents ?? 0);
+      els.statChunks.textContent = String(data.total_chunks ?? 0);
+      renderRecentSearches(data.recent_searches || []);
+    } catch (_) {
+      // Non-blocking stat refresh failure.
+    }
+  }
+
+  function renderRecentSearches(items) {
+    if (!items.length) {
+      els.recentSearchesWrap.classList.add("hidden");
+      els.recentSearchesList.replaceChildren();
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    items.slice(0, 6).forEach((item) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className =
+        "px-2.5 py-0.5 rounded-full text-[11px] bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-300 transition-colors truncate max-w-[200px]";
+      btn.textContent = item.query;
+      btn.title = `${item.query} (${item.result_count}건)`;
+      btn.addEventListener("click", () => {
+        els.searchInput.value = item.query;
+        runSearch(item.query);
+      });
+      frag.appendChild(btn);
+    });
+    els.recentSearchesList.replaceChildren(frag);
+    els.recentSearchesWrap.classList.remove("hidden");
+  }
+
+  async function loadDocuments() {
+    try {
+      const res = await fetch("/api/documents");
+      if (!res.ok) throw new Error("문서 목록 조회 실패");
+      const data = await res.json();
+      const previousIds = new Set(state.documents.map((d) => d.id));
+      state.documents = data.documents || [];
+
+      if (state.allDocsSelected) {
+        state.selectedDocIds = new Set(state.documents.map((d) => d.id));
+      } else {
+        const nextSet = new Set();
+        state.documents.forEach((doc) => {
+          if (state.selectedDocIds.has(doc.id) || !previousIds.has(doc.id)) {
+            nextSet.add(doc.id);
+          }
+        });
+        state.selectedDocIds = nextSet;
+        state.allDocsSelected =
+          state.documents.length > 0 && state.selectedDocIds.size === state.documents.length;
+      }
+
+      renderDocumentList();
+      updateFilterUI();
+    } catch (err) {
+      showToast(err.message || "문서 목록을 불러오지 못했습니다.", "error");
+    }
+  }
+
+  function updateFilterUI() {
+    const total = state.documents.length;
+    const selected = state.selectedDocIds.size;
+    els.toggleSelectAll.textContent = selected === total && total > 0 ? "전체 해제" : "전체 선택";
+    if (total > 0 && selected < total) {
+      els.filterIndicator.textContent = `선택 문서 ${selected}/${total}개만 검색`;
+      els.filterIndicator.classList.remove("hidden");
+    } else {
+      els.filterIndicator.classList.add("hidden");
+    }
+  }
+
+  function renderDocumentList() {
+    if (!state.documents.length) {
+      const li = document.createElement("li");
+      li.className = "text-xs text-slate-400 dark:text-slate-500 py-6 text-center";
+      li.textContent = "등록된 문서가 없습니다. 위 영역에서 파일을 업로드하세요.";
+      els.documentList.replaceChildren(li);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    state.documents.forEach((doc) => {
+      const li = document.createElement("li");
+      li.className =
+        "group rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-slate-50/50 dark:bg-[#1E293B]/40 hover:border-indigo-300 dark:hover:border-indigo-700/70 px-3 py-2.5 transition-colors";
+
+      const row = document.createElement("div");
+      row.className = "flex items-start gap-2.5";
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = state.selectedDocIds.has(doc.id);
+      checkbox.className =
+        "mt-1 h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0";
+      checkbox.setAttribute("aria-label", `${doc.filename} 검색 포함`);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) {
+          state.selectedDocIds.add(doc.id);
+        } else {
+          state.selectedDocIds.delete(doc.id);
+        }
+        state.allDocsSelected = state.selectedDocIds.size === state.documents.length;
+        updateFilterUI();
+      });
+
+      const info = document.createElement("div");
+      info.className = "flex-1 min-w-0";
+
+      const nameRow = document.createElement("div");
+      nameRow.className = "flex items-center gap-1.5";
+
+      const badge = document.createElement("span");
+      badge.className = `${badgeClassForType(doc.file_type)} shrink-0`;
+      badge.textContent = doc.file_type;
+
+      const nameBtn = document.createElement("button");
+      nameBtn.type = "button";
+      nameBtn.className =
+        "text-xs font-semibold text-slate-800 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 truncate text-left";
+      nameBtn.textContent = doc.filename;
+      nameBtn.title = doc.filename;
+      nameBtn.addEventListener("click", () => openDocumentModal(doc.id));
+
+      nameRow.append(badge, nameBtn);
+
+      const meta = document.createElement("div");
+      meta.className = "text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5 font-mono";
+      meta.textContent = `${doc.page_count}p · ${doc.chunk_count}청크 · ${formatBytes(doc.file_size)}`;
+
+      info.append(nameRow, meta);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className =
+        "p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all shrink-0";
+      delBtn.title = `${doc.filename} 삭제`;
+      delBtn.setAttribute("aria-label", `${doc.filename} 삭제`);
+      const svgNS = "http://www.w3.org/2000/svg";
+      const icon = document.createElementNS(svgNS, "svg");
+      icon.setAttribute("class", "w-3.5 h-3.5");
+      icon.setAttribute("viewBox", "0 0 24 24");
+      icon.setAttribute("fill", "none");
+      icon.setAttribute("stroke", "currentColor");
+      icon.setAttribute("stroke-width", "2");
+      icon.setAttribute("stroke-linecap", "round");
+      icon.setAttribute("stroke-linejoin", "round");
+      const p1 = document.createElementNS(svgNS, "polyline");
+      p1.setAttribute("points", "3 6 5 6 21 6");
+      const p2 = document.createElementNS(svgNS, "path");
+      p2.setAttribute("d", "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6");
+      const p3 = document.createElementNS(svgNS, "path");
+      p3.setAttribute("d", "M10 11v6M14 11v6");
+      icon.append(p1, p2, p3);
+      delBtn.appendChild(icon);
+      delBtn.addEventListener("click", () => deleteDocument(doc.id, doc.filename));
+
+      row.append(checkbox, info, delBtn);
+      li.appendChild(row);
+      frag.appendChild(li);
+    });
+
+    els.documentList.replaceChildren(frag);
+  }
+
+  async function uploadFiles(fileList) {
+    if (!fileList || !fileList.length) return;
+    const formData = new FormData();
+    Array.from(fileList).forEach((file) => formData.append("files", file));
+
+    els.uploadProgressWrap.classList.remove("hidden");
+    els.uploadProgressBar.style.width = "35%";
+    els.uploadProgressLabel.textContent = `${fileList.length}개 파일 파싱 및 인덱싱 중...`;
+
+    try {
+      const res = await fetch("/api/documents/upload", {
+        method: "POST",
+        body: formData,
+      });
+      els.uploadProgressBar.style.width = "90%";
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.detail || "업로드에 실패했습니다.");
+      }
+
+      els.uploadProgressBar.style.width = "100%";
+      showToast(`${data.total_uploaded}개 문서가 인덱싱되었습니다.`, "success");
+      if (data.errors && data.errors.length) {
+        showToast(`일부 파일 제외: ${data.errors.map((e) => e.filename).join(", ")}`, "info");
+      }
+
+      await Promise.all([loadDocuments(), loadStats()]);
+    } catch (err) {
+      showToast(err.message || "업로드 처리 중 오류가 발생했습니다.", "error");
+    } finally {
+      els.fileInput.value = "";
+      setTimeout(() => {
+        els.uploadProgressWrap.classList.add("hidden");
+        els.uploadProgressBar.style.width = "0%";
+      }, 450);
+    }
+  }
+
+  async function deleteDocument(docId, filename) {
+    const confirmed = window.confirm(`'${filename}' 문서를 지식 베이스에서 삭제하시겠습니까?`);
+    if (!confirmed) return;
+
+    try {
+      const res = await fetch(`/api/documents/${docId}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "삭제 실패");
+
+      state.selectedDocIds.delete(docId);
+      showToast(`'${filename}' 문서가 삭제되었습니다.`, "success");
+      await Promise.all([loadDocuments(), loadStats()]);
+
+      if (state.lastQuery) {
+        runSearch(state.lastQuery);
+      }
+    } catch (err) {
+      showToast(err.message || "문서 삭제 중 오류가 발생했습니다.", "error");
+    }
+  }
+
+  async function openDocumentModal(docId) {
+    try {
+      const res = await fetch(`/api/documents/${docId}`);
+      const doc = await res.json();
+      if (!res.ok) throw new Error(doc.detail || "문서를 불러올 수 없습니다.");
+
+      state.modalRawText = doc.raw_text || "";
+      els.modalFileBadge.className = `${badgeClassForType(doc.file_type)} shrink-0`;
+      els.modalFileBadge.textContent = doc.file_type;
+      els.modalTitle.textContent = doc.filename;
+      els.modalMeta.textContent = `${doc.page_count} page(s) · ${doc.chunk_count} chunks · ${formatBytes(doc.file_size)}`;
+      els.modalBody.textContent = doc.raw_text || "";
+
+      if (typeof els.modal.showModal === "function") {
+        els.modal.showModal();
+      } else {
+        els.modal.setAttribute("open", "");
+      }
+    } catch (err) {
+      showToast(err.message || "원문 조회에 실패했습니다.", "error");
+    }
+  }
+
+  function closeDocumentModal() {
+    if (typeof els.modal.close === "function" && els.modal.open) {
+      els.modal.close();
+    } else {
+      els.modal.removeAttribute("open");
+    }
+  }
+
+  function setSearchView(view) {
+    els.loadingSkeleton.classList.toggle("hidden", view !== "loading");
+    els.welcomeState.classList.toggle("hidden", view !== "welcome");
+    els.emptyState.classList.toggle("hidden", view !== "empty");
+    els.resultsSection.classList.toggle("hidden", view !== "results");
+  }
+
+  async function runSearch(rawQuery) {
+    const query = (rawQuery ?? els.searchInput.value).trim();
+    if (!query) {
+      showToast("검색할 질문이나 키워드를 입력해 주세요.", "info");
+      els.searchInput.focus();
+      return;
+    }
+
+    state.lastQuery = query;
+    const topK = Number(els.settingTopK.value) || 5;
+    const alpha = Number(els.settingAlpha.value);
+    const useFilter =
+      state.documents.length > 0 && state.selectedDocIds.size < state.documents.length;
+    const documentIds = useFilter ? Array.from(state.selectedDocIds) : null;
+
+    if (useFilter && documentIds.length === 0) {
+      showToast("검색할 문서를 좌측 목록에서 1개 이상 선택해 주세요.", "info");
+      return;
+    }
+
+    setSearchView("loading");
+
+    try {
+      const res = await fetch("/api/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query,
+          top_k: topK,
+          alpha,
+          document_ids: documentIds,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "검색 요청에 실패했습니다.");
+      }
+
+      if (!data.results || data.results.length === 0) {
+        els.emptyStateMessage.textContent =
+          data.summary?.text || "다른 키워드로 검색하거나 가중치(alpha)를 조정해 보세요.";
+        setSearchView("empty");
+      } else {
+        renderSearchResults(data);
+        setSearchView("results");
+      }
+
+      loadStats();
+    } catch (err) {
+      setSearchView("empty");
+      els.emptyStateMessage.textContent = err.message || "검색 중 오류가 발생했습니다.";
+      showToast(err.message || "검색에 실패했습니다.", "error");
+    }
+  }
+
+  function jumpToSourceCard(rank) {
+    const card = document.getElementById(`source-card-${rank}`);
+    if (!card) return;
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    card.classList.remove("card-focus-pulse");
+    // Trigger reflow to restart animation on repeated clicks.
+    void card.offsetWidth;
+    card.classList.add("card-focus-pulse");
+  }
+
+  function renderSearchResults(data) {
+    els.resultsMeta.textContent = `검색 결과 ${data.total_hits}건 · ${data.latency_ms.toFixed(1)}ms`;
+    els.resultsParams.textContent = `alpha=${data.alpha.toFixed(2)} · top_k=${data.top_k}`;
+    els.summaryEngineBadge.textContent = data.summary?.engine || "extractive-hybrid-v1";
+
+    // Render grounded summary sentences with clickable [N] citations.
+    const summaryFrag = document.createDocumentFragment();
+    const sentences = data.summary?.sentences || [];
+    if (sentences.length) {
+      const p = document.createElement("p");
+      p.className = "leading-7";
+      sentences.forEach((sent, idx) => {
+        if (idx > 0) p.appendChild(document.createTextNode(" "));
+        p.appendChild(document.createTextNode(sent.text + " "));
+        (sent.citations || []).forEach((rank) => {
+          const badge = document.createElement("button");
+          badge.type = "button";
+          badge.className =
+            "inline-flex items-center justify-center align-baseline px-1.5 py-0.5 mx-0.5 rounded-md text-[11px] font-mono font-semibold bg-indigo-100 hover:bg-indigo-600 text-indigo-700 hover:text-white dark:bg-indigo-900/70 dark:hover:bg-indigo-500 dark:text-indigo-200 transition-colors cursor-pointer";
+          badge.textContent = `[${rank}]`;
+          badge.title = `출처 #${rank} 카드로 이동`;
+          badge.addEventListener("click", () => jumpToSourceCard(rank));
+          p.appendChild(badge);
+        });
+      });
+      summaryFrag.appendChild(p);
+    } else {
+      const p = document.createElement("p");
+      p.textContent = data.summary?.text || "";
+      summaryFrag.appendChild(p);
+    }
+    els.summaryContent.replaceChildren(summaryFrag);
+
+    // Render source highlight cards.
+    const cardsFrag = document.createDocumentFragment();
+    data.results.forEach((item) => {
+      const card = document.createElement("article");
+      card.id = `source-card-${item.rank}`;
+      card.className =
+        "rounded-2xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] p-5 shadow-sm transition-colors";
+
+      // Header row
+      const header = document.createElement("div");
+      header.className = "flex flex-wrap items-start justify-between gap-3 mb-3";
+
+      const leftMeta = document.createElement("div");
+      leftMeta.className = "flex items-center flex-wrap gap-2 min-w-0";
+
+      const rankChip = document.createElement("span");
+      rankChip.className =
+        "inline-flex items-center justify-center px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-slate-900 text-white dark:bg-indigo-500";
+      rankChip.textContent = `[${item.rank}]`;
+
+      const typeBadge = document.createElement("span");
+      typeBadge.className = badgeClassForType(item.file_type);
+      typeBadge.textContent = item.file_type;
+
+      const docTitle = document.createElement("button");
+      docTitle.type = "button";
+      docTitle.className =
+        "text-sm font-bold text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 truncate max-w-[260px]";
+      docTitle.textContent = item.filename;
+      docTitle.title = item.filename;
+      docTitle.addEventListener("click", () => openDocumentModal(item.document_id));
+
+      leftMeta.append(rankChip, typeBadge, docTitle);
+
+      if (item.page_number) {
+        const pageChip = document.createElement("span");
+        pageChip.className =
+          "text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300";
+        pageChip.textContent = `p.${item.page_number}`;
+        leftMeta.appendChild(pageChip);
+      }
+
+      if (item.section_title) {
+        const secChip = document.createElement("span");
+        secChip.className =
+          "text-[11px] font-medium px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 truncate max-w-[240px]";
+        secChip.textContent = item.section_title;
+        secChip.title = item.section_title;
+        leftMeta.appendChild(secChip);
+      }
+
+      // Score progress bar
+      const scoreWrap = document.createElement("div");
+      scoreWrap.className = "flex items-center gap-2 shrink-0";
+      scoreWrap.title = `BM25: ${(item.bm25_score * 100).toFixed(0)}% · TF-IDF: ${(item.tfidf_score * 100).toFixed(0)}%`;
+
+      const barTrack = document.createElement("div");
+      barTrack.className = "w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden";
+      const barFill = document.createElement("div");
+      barFill.className = "h-full rounded-full bg-indigo-600 dark:bg-indigo-400";
+      barFill.style.width = `${Math.max(4, Math.min(100, item.score_percent))}%`;
+      barTrack.appendChild(barFill);
+
+      const scoreText = document.createElement("span");
+      scoreText.className = "text-xs font-mono font-semibold text-indigo-700 dark:text-indigo-300 w-11 text-right";
+      scoreText.textContent = `${item.score_percent.toFixed(0)}%`;
+
+      scoreWrap.append(barTrack, scoreText);
+      header.append(leftMeta, scoreWrap);
+
+      // Highlighted snippet
+      const snippet = document.createElement("div");
+      snippet.className =
+        "text-sm leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-line break-words";
+      renderHighlightedSnippet(snippet, item.highlighted_html);
+
+      // Footer actions
+      const actions = document.createElement("div");
+      actions.className = "mt-4 pt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex flex-wrap items-center justify-between gap-2";
+
+      const actionLeft = document.createElement("div");
+      actionLeft.className = "flex items-center gap-2";
+
+      const hasContext = Boolean(item.prev_context || item.next_context);
+      const contextBox = document.createElement("div");
+      contextBox.className =
+        "hidden mt-3 rounded-xl bg-slate-50 dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155] p-3.5 space-y-2.5 text-xs text-slate-600 dark:text-slate-300";
+
+      if (hasContext) {
+        if (item.prev_context) {
+          const prevBlock = document.createElement("div");
+          const prevLabel = document.createElement("div");
+          prevLabel.className = "text-[10px] font-mono uppercase text-slate-400 mb-0.5";
+          prevLabel.textContent = "← 이전 문맥";
+          const prevText = document.createElement("p");
+          prevText.className = "whitespace-pre-line leading-relaxed";
+          prevText.textContent = item.prev_context;
+          prevBlock.append(prevLabel, prevText);
+          contextBox.appendChild(prevBlock);
+        }
+        if (item.next_context) {
+          const nextBlock = document.createElement("div");
+          const nextLabel = document.createElement("div");
+          nextLabel.className = "text-[10px] font-mono uppercase text-slate-400 mb-0.5";
+          nextLabel.textContent = "다음 문맥 →";
+          const nextText = document.createElement("p");
+          nextText.className = "whitespace-pre-line leading-relaxed";
+          nextText.textContent = item.next_context;
+          nextBlock.append(nextLabel, nextText);
+          contextBox.appendChild(nextBlock);
+        }
+
+        const ctxBtn = document.createElement("button");
+        ctxBtn.type = "button";
+        ctxBtn.className =
+          "text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 transition-colors";
+        ctxBtn.textContent = "전후 문맥 펼치기";
+        ctxBtn.setAttribute("aria-expanded", "false");
+        ctxBtn.addEventListener("click", () => {
+          const isHidden = contextBox.classList.toggle("hidden");
+          ctxBtn.textContent = isHidden ? "전후 문맥 펼치기" : "전후 문맥 접기";
+          ctxBtn.setAttribute("aria-expanded", String(!isHidden));
+        });
+        actionLeft.appendChild(ctxBtn);
+      }
+
+      const fullBtn = document.createElement("button");
+      fullBtn.type = "button";
+      fullBtn.className =
+        "text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline px-1.5 py-1";
+      fullBtn.textContent = "원문 전체 보기";
+      fullBtn.addEventListener("click", () => openDocumentModal(item.document_id));
+      actionLeft.appendChild(fullBtn);
+
+      const scoreBreakdown = document.createElement("span");
+      scoreBreakdown.className = "text-[11px] font-mono text-slate-400 dark:text-slate-500";
+      scoreBreakdown.textContent = `BM25 ${(item.bm25_score * 100).toFixed(0)}% · TF-IDF ${(item.tfidf_score * 100).toFixed(0)}% · #${item.chunk_index}`;
+
+      actions.append(actionLeft, scoreBreakdown);
+      card.append(header, snippet, contextBox, actions);
+      cardsFrag.appendChild(card);
+    });
+
+    els.sourceCards.replaceChildren(cardsFrag);
+  }
+
+  // --- Event Binding ---
+  function bindEvents() {
+    els.themeToggle.addEventListener("click", toggleTheme);
+
+    els.searchForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      runSearch();
+    });
+
+    document.querySelectorAll(".sample-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const q = btn.getAttribute("data-query") || "";
+        els.searchInput.value = q;
+        runSearch(q);
+      });
+    });
+
+    els.settingTopK.addEventListener("change", updateSettingsLabels);
+    els.settingAlpha.addEventListener("input", updateSettingsLabels);
+
+    els.toggleSelectAll.addEventListener("click", () => {
+      if (state.selectedDocIds.size === state.documents.length && state.documents.length > 0) {
+        state.selectedDocIds.clear();
+        state.allDocsSelected = false;
+      } else {
+        state.selectedDocIds = new Set(state.documents.map((d) => d.id));
+        state.allDocsSelected = true;
+      }
+      renderDocumentList();
+      updateFilterUI();
+    });
+
+    // Dropzone click & keyboard
+    els.dropzone.addEventListener("click", () => els.fileInput.click());
+    els.dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        els.fileInput.click();
+      }
+    });
+    els.fileInput.addEventListener("change", () => uploadFiles(els.fileInput.files));
+
+    ["dragenter", "dragover"].forEach((evtName) => {
+      els.dropzone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        els.dropzone.classList.add("dropzone-active");
+      });
+    });
+    ["dragleave", "drop"].forEach((evtName) => {
+      els.dropzone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        els.dropzone.classList.remove("dropzone-active");
+      });
+    });
+    els.dropzone.addEventListener("drop", (e) => {
+      const files = e.dataTransfer?.files;
+      if (files && files.length) {
+        uploadFiles(files);
+      }
+    });
+
+    // Native modal controls
+    els.modalClose.addEventListener("click", closeDocumentModal);
+    els.modal.addEventListener("click", (e) => {
+      if (e.target === els.modal) closeDocumentModal();
+    });
+    els.modalCopy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(state.modalRawText);
+        showToast("문서 원문을 클립보드에 복사했습니다.", "success");
+      } catch (_) {
+        showToast("클립보드 복사를 지원하지 않는 환경입니다.", "error");
+      }
+    });
+
+    // Global keyboard shortcuts ('/' or Cmd/Ctrl+K)
+    document.addEventListener("keydown", (e) => {
+      const tag = (document.activeElement?.tagName || "").toLowerCase();
+      const isTyping = tag === "input" || tag === "textarea" || tag === "select";
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        els.searchInput.focus();
+        els.searchInput.select();
+        return;
+      }
+      if (e.key === "/" && !isTyping && !els.modal.open) {
+        e.preventDefault();
+        els.searchInput.focus();
+      }
+    });
+  }
+
+  // --- Bootstrap ---
+  updateSettingsLabels();
+  setupPopoverCompatibility();
+  bindEvents();
+  loadDocuments();
+  loadStats();
+})();

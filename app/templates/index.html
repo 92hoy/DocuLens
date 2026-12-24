@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ app_name }} — 로컬 문서 지식 검색 &amp; 출처 하이라이트</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234F46E5'/%3E%3Ccircle cx='14.5' cy='14.5' r='6.5' fill='none' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M19.5 19.5 25 25' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <meta name="color-scheme" content="light" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("doculens-theme");
+        var isDark = saved === "dark";
+        document.querySelector('meta[name="color-scheme"]').content = isDark ? "dark" : "light";
+        if (isDark) {
+          document.documentElement.classList.add("dark");
+        }
+      } catch (e) {
+        // Ignore storage errors in restricted contexts.
+      }
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css"
+  />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ["Pretendard", "Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+            mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "monospace"],
+          },
+          colors: {
+            brand: {
+              50: "#EEF2FF",
+              100: "#E0E7FF",
+              200: "#C7D2FE",
+              400: "#818CF8",
+              500: "#6366F1",
+              600: "#4F46E5",
+              700: "#4338CA",
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="bg-[#F8FAFC] text-[#0F172A] dark:bg-[#0B1120] dark:text-slate-100 font-sans antialiased selection:bg-indigo-200 dark:selection:bg-indigo-800/70">
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Left Sidebar -->
+    <aside
+      id="sidebar"
+      class="w-full lg:w-80 xl:w-[340px] shrink-0 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] flex flex-col lg:h-screen lg:sticky lg:top-0"
+    >
+      <!-- Brand Header -->
+      <div class="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 dark:bg-indigo-500 text-white flex items-center justify-center shadow-sm shadow-indigo-600/20 shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+              <path d="M8.5 11h5" />
+              <path d="M11 8.5v5" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base font-bold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
+              {{ app_name }}
+            </h1>
+            <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              Local Hybrid Knowledge Portal
+            </p>
+          </div>
+        </div>
+
+        <button
+          id="theme-toggle"
+          type="button"
+          class="p-2 rounded-lg border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          aria-label="다크 모드 전환"
+          title="테마 전환 (라이트/다크)"
+        >
+          <svg id="icon-moon" class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-15.66 6.34-1.41 1.41m15.56-15.56-1.41 1.41" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Mini Stats Badges -->
+      <div class="px-5 py-3 grid grid-cols-2 gap-2.5 border-b border-[#E2E8F0] dark:border-[#334155] bg-slate-50/70 dark:bg-[#0F172A]/60">
+        <div class="rounded-lg bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] px-3 py-2">
+          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">등록 문서</div>
+          <div id="stat-docs" class="text-lg font-bold font-mono text-slate-900 dark:text-white leading-snug">0</div>
+        </div>
+        <div class="rounded-lg bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] px-3 py-2">
+          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">인덱스 청크</div>
+          <div id="stat-chunks" class="text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400 leading-snug">0</div>
+        </div>
+      </div>
+
+      <!-- Upload Dropzone -->
+      <div class="px-5 pt-4 pb-3">
+        <div
+          id="dropzone"
+          role="button"
+          tabindex="0"
+          aria-label="문서 업로드 영역. 파일을 드래그하거나 클릭하여 선택하세요."
+          class="group rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-indigo-500 dark:hover:border-indigo-400 bg-slate-50/80 dark:bg-[#1E293B]/40 p-4 text-center cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          <input id="file-input" type="file" multiple accept=".pdf,.md,.txt" class="hidden" />
+          <div class="w-9 h-9 mx-auto mb-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+          </div>
+          <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">
+            PDF · MD · TXT 파일 업로드
+          </p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            드래그&amp;드롭 또는 클릭 (다중 선택 가능)
+          </p>
+          <div id="upload-progress-wrap" class="hidden mt-3">
+            <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+              <div id="upload-progress-bar" class="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <p id="upload-progress-label" class="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium mt-1">
+              인덱싱 중...
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Document Filter List -->
+      <div class="flex-1 min-h-0 flex flex-col px-5 pb-4">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            검색 대상 문서
+          </h2>
+          <button
+            id="toggle-select-all"
+            type="button"
+            class="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+          >
+            전체 해제
+          </button>
+        </div>
+
+        <ul id="document-list" class="flex-1 overflow-y-auto space-y-2 pr-1 custom-scroll max-h-64 lg:max-h-none">
+          <li class="text-xs text-slate-400 dark:text-slate-500 py-4 text-center">문서 목록을 불러오는 중...</li>
+        </ul>
+
+        <div class="pt-3 mt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            100% 로컬 엔진
+          </span>
+          <a
+            href="/docs"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-medium hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+          >
+            Swagger API ↗
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Search Workspace -->
+    <main class="flex-1 min-w-0 flex flex-col">
+      <div class="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10 flex-1 flex flex-col">
+        <!-- Hero & Search Bar -->
+        <section class="mb-6">
+          <div class="mb-5 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+            <div>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 mb-2">
+                BM25 + TF-IDF Hybrid Retrieval
+              </span>
+              <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+                문서에서 근거 기반 답을 즉시 찾으세요
+              </h2>
+              <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                외부 API 키 없이 로컬 PDF·Markdown·TXT 지식을 검색하고 출처를 하이라이트합니다.
+              </p>
+            </div>
+            <div id="filter-indicator" class="hidden text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800 self-start sm:self-auto">
+              선택 문서 필터 적용 중
+            </div>
+          </div>
+
+          <form id="search-form" class="relative" autocomplete="off">
+            <div class="flex items-center gap-2 rounded-2xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#334155] shadow-sm focus-within:ring-2 focus-within:ring-indigo-500/30 focus-within:border-indigo-500 dark:focus-within:border-indigo-400 px-4 py-2.5 transition-all">
+              <svg class="w-5 h-5 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                id="search-input"
+                type="search"
+                placeholder="질문이나 키워드를 입력하세요 (예: 장애 발생 시 대응 절차는?)"
+                class="flex-1 min-w-0 bg-transparent text-sm sm:text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+                aria-label="문서 지식 검색어"
+              />
+              <kbd class="hidden sm:inline-flex items-center px-2 py-0.5 text-[11px] font-mono text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md shrink-0">
+                ⌘K
+              </kbd>
+
+              <!-- Search Settings Trigger -->
+              <button
+                id="settings-trigger"
+                type="button"
+                commandfor="settings-popover"
+                command="toggle-popover"
+                class="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 shrink-0"
+                title="검색 가중치 및 결과 수 설정"
+                aria-label="검색 설정 열기"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="4" y1="21" x2="4" y2="14" />
+                  <line x1="4" y1="10" x2="4" y2="3" />
+                  <line x1="12" y1="21" x2="12" y2="12" />
+                  <line x1="12" y1="8" x2="12" y2="3" />
+                  <line x1="20" y1="21" x2="20" y2="16" />
+                  <line x1="20" y1="12" x2="20" y2="3" />
+                  <line x1="2" y1="14" x2="6" y2="14" />
+                  <line x1="10" y1="8" x2="14" y2="8" />
+                  <line x1="18" y1="16" x2="22" y2="16" />
+                </svg>
+              </button>
+
+              <button
+                id="search-submit"
+                type="submit"
+                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white text-sm font-semibold transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#111827] shrink-0"
+              >
+                검색
+              </button>
+            </div>
+          </form>
+
+          <!-- Native Popover for Search Settings -->
+          <div
+            id="settings-popover"
+            popover="auto"
+            class="rounded-2xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#1E293B] shadow-xl p-5 w-80 max-w-[calc(100vw-2rem)] text-slate-900 dark:text-slate-100"
+          >
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-semibold">검색 파라미터 설정</h3>
+              <button
+                id="settings-close"
+                type="button"
+                commandfor="settings-popover"
+                command="hide-popover"
+                class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                aria-label="설정 닫기"
+              >
+                닫기
+              </button>
+            </div>
+
+            <div class="space-y-4">
+              <div>
+                <div class="flex items-center justify-between text-xs mb-1.5">
+                  <label for="setting-topk" class="font-medium text-slate-700 dark:text-slate-200">
+                    최대 반환 청크 수 (<code class="font-mono">top_k</code>)
+                  </label>
+                  <span id="setting-topk-label" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{{ default_top_k }}</span>
+                </div>
+                <select
+                  id="setting-topk"
+                  class="w-full rounded-lg border border-[#E2E8F0] dark:border-[#334155] bg-slate-50 dark:bg-[#0F172A] px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="3" {% if default_top_k == 3 %}selected{% endif %}>상위 3개</option>
+                  <option value="5" {% if default_top_k == 5 %}selected{% endif %}>상위 5개 (기본)</option>
+                  <option value="8" {% if default_top_k == 8 %}selected{% endif %}>상위 8개</option>
+                  <option value="10" {% if default_top_k == 10 %}selected{% endif %}>상위 10개</option>
+                  <option value="15" {% if default_top_k == 15 %}selected{% endif %}>상위 15개</option>
+                </select>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between text-xs mb-1">
+                  <label for="setting-alpha" class="font-medium text-slate-700 dark:text-slate-200">
+                    BM25 ↔ TF-IDF 가중치 (<code class="font-mono">alpha</code>)
+                  </label>
+                  <span id="setting-alpha-value" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{{ "%.2f"|format(default_alpha) }}</span>
+                </div>
+                <input
+                  id="setting-alpha"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value="{{ default_alpha }}"
+                  class="w-full accent-indigo-600 dark:accent-indigo-400 cursor-pointer"
+                />
+                <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">
+                  <span id="weight-tfidf-label">TF-IDF {{ ((1 - default_alpha) * 100)|round|int }}%</span>
+                  <span id="weight-bm25-label">BM25 {{ (default_alpha * 100)|round|int }}%</span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                  값을 높이면 정확한 키워드(BM25), 낮추면 철자/문맥 유사도(TF-IDF char_wb) 비중이 커집니다.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sample Question Chips -->
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-medium text-slate-400 dark:text-slate-500 mr-0.5">추천 질문:</span>
+            <button type="button" data-query="장애 발생 시 대응 절차는?" class="sample-chip px-3 py-1 rounded-full text-xs font-medium bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors">
+              장애 발생 시 대응 절차는?
+            </button>
+            <button type="button" data-query="신규 입사자 개발 환경 세팅" class="sample-chip px-3 py-1 rounded-full text-xs font-medium bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors">
+              신규 입사자 개발 환경 세팅
+            </button>
+            <button type="button" data-query="배포 전 보안 체크리스트" class="sample-chip px-3 py-1 rounded-full text-xs font-medium bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors">
+              배포 전 보안 체크리스트
+            </button>
+            <button type="button" data-query="API rate limit and SLA targets" class="sample-chip px-3 py-1 rounded-full text-xs font-medium bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors">
+              API rate limit &amp; SLA targets
+            </button>
+          </div>
+
+          <!-- Recent Search History -->
+          <div id="recent-searches-wrap" class="hidden mt-2.5 flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-medium text-slate-400 dark:text-slate-500 mr-0.5">최근 검색:</span>
+            <div id="recent-searches-list" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </section>
+
+        <!-- Loading Skeleton -->
+        <section id="loading-skeleton" class="hidden space-y-4" aria-live="polite" aria-busy="true">
+          <div class="rounded-2xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] p-5 animate-pulse">
+            <div class="h-4 w-32 bg-slate-200 dark:bg-slate-700 rounded mb-3"></div>
+            <div class="h-3.5 w-full bg-slate-200 dark:bg-slate-700 rounded mb-2"></div>
+            <div class="h-3.5 w-4/5 bg-slate-200 dark:bg-slate-700 rounded"></div>
+          </div>
+          <div class="rounded-2xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] p-5 animate-pulse">
+            <div class="h-4 w-52 bg-slate-200 dark:bg-slate-700 rounded mb-3"></div>
+            <div class="h-3 w-full bg-slate-200 dark:bg-slate-700 rounded mb-2"></div>
+            <div class="h-3 w-5/6 bg-slate-200 dark:bg-slate-700 rounded"></div>
+          </div>
+        </section>
+
+        <!-- Initial Welcome State -->
+        <section
+          id="welcome-state"
+          class="rounded-2xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] p-8 sm:p-10 text-center"
+        >
+          <div class="w-12 h-12 mx-auto mb-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="8" y1="13" x2="16" y2="13" />
+              <line x1="8" y1="17" x2="13" y2="17" />
+            </svg>
+          </div>
+          <h3 class="text-base font-semibold text-slate-900 dark:text-white">
+            지식 베이스가 검색 준비 완료되었습니다
+          </h3>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5 max-w-md mx-auto">
+            상단 검색창에 질문하거나 추천 질문 칩을 클릭해 출처 번호가 달린 핵심 요약과 하이라이트된 원문 청크를 확인하세요.
+          </p>
+        </section>
+
+        <!-- Empty Search Result State -->
+        <section
+          id="empty-state"
+          class="hidden rounded-2xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] p-8 sm:p-10 text-center"
+        >
+          <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              <line x1="8" y1="11" x2="14" y2="11" />
+            </svg>
+          </div>
+          <h3 class="text-base font-semibold text-slate-900 dark:text-white">일치하는 문서를 찾지 못했습니다</h3>
+          <p id="empty-state-message" class="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+            다른 키워드로 검색하거나 좌측 문서 필터 및 설정 팝오버의 가중치(<code class="font-mono">alpha</code>)를 조정해 보세요.
+          </p>
+        </section>
+
+        <!-- Results Container -->
+        <section id="results-section" class="hidden space-y-5" aria-live="polite">
+          <!-- Meta Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <div id="results-meta" class="font-medium"></div>
+            <div id="results-params" class="font-mono"></div>
+          </div>
+
+          <!-- Extractive Summary Card -->
+          <article class="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/70 bg-gradient-to-br from-indigo-50/80 via-white to-white dark:from-indigo-950/40 dark:via-[#111827] dark:to-[#111827] p-5 shadow-sm">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-indigo-600 dark:bg-indigo-500 text-white flex items-center justify-center text-xs font-bold">
+                  ✦
+                </span>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">근거 기반 핵심 요약</h3>
+              </div>
+              <span id="summary-engine-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-100/80 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">
+                extractive-hybrid-v1
+              </span>
+            </div>
+            <div id="summary-content" class="space-y-2 text-sm leading-relaxed text-slate-800 dark:text-slate-200"></div>
+          </article>
+
+          <!-- Source Highlight Cards -->
+          <div class="space-y-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              출처 하이라이트 청크
+            </h3>
+            <div id="source-cards" class="space-y-3"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Native HTML5 Dialog for Full Document View -->
+  <dialog
+    id="document-modal"
+    class="rounded-2xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] text-slate-900 dark:text-slate-100 shadow-2xl w-[min(92vw,52rem)] max-h-[85vh] p-0 overflow-hidden"
+  >
+    <div class="flex flex-col max-h-[85vh]">
+      <header class="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-[#0F172A]/80">
+        <div class="min-w-0 flex items-center gap-2.5">
+          <span id="modal-file-badge" class="badge-base shrink-0">MD</span>
+          <div class="min-w-0">
+            <h3 id="modal-title" class="text-sm font-bold truncate">문서 원문</h3>
+            <p id="modal-meta" class="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            id="modal-copy"
+            type="button"
+            class="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#334155] text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            원문 복사
+          </button>
+          <button
+            id="modal-close"
+            type="button"
+            class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            aria-label="모달 닫기"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <div id="modal-body" class="p-5 overflow-y-auto custom-scroll text-sm leading-relaxed whitespace-pre-wrap font-sans text-slate-800 dark:text-slate-200"></div>
+    </div>
+  </dialog>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

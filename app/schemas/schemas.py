@@ -1,0 +1,213 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class DocumentSummary(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "id": 1,
+                "filename": "incident_response_playbook.md",
+                "file_type": "md",
+                "file_size": 4820,
+                "page_count": 1,
+                "chunk_count": 8,
+                "is_sample": True,
+                "created_at": "2026-12-24T04:00:00Z",
+            }
+        },
+    )
+
+    id: int = Field(..., description="문서 고유 ID")
+    filename: str = Field(..., description="원본 파일명")
+    file_type: str = Field(..., description="파일 포맷 (pdf | md | txt)")
+    file_size: int = Field(..., description="파일 크기 (bytes)")
+    page_count: int = Field(..., description="페이지 수")
+    chunk_count: int = Field(..., description="생성된 청크 수")
+    is_sample: bool = Field(..., description="초기 시딩 샘플 문서 여부")
+    created_at: datetime = Field(..., description="등록 시각 (UTC)")
+
+
+class DocumentDetail(DocumentSummary):
+    raw_text: str = Field(..., description="파싱된 문서 전체 원문")
+
+
+class DocumentListResponse(BaseModel):
+    documents: list[DocumentSummary] = Field(..., description="등록된 문서 목록")
+    total: int = Field(..., description="총 문서 수")
+
+
+class UploadErrorItem(BaseModel):
+    filename: str = Field(..., description="실패한 파일명")
+    reason: str = Field(..., description="실패 사유")
+
+
+class UploadResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "uploaded": [
+                    {
+                        "id": 5,
+                        "filename": "release_notes.md",
+                        "file_type": "md",
+                        "file_size": 1024,
+                        "page_count": 1,
+                        "chunk_count": 2,
+                        "is_sample": False,
+                        "created_at": "2026-12-24T04:10:00Z",
+                    }
+                ],
+                "errors": [],
+                "total_uploaded": 1,
+            }
+        }
+    )
+
+    uploaded: list[DocumentSummary] = Field(..., description="업로드 및 인덱싱 성공 문서")
+    errors: list[UploadErrorItem] = Field(default_factory=list, description="실패 항목 목록")
+    total_uploaded: int = Field(..., description="성공한 파일 개수")
+
+
+class ChunkRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    document_id: int
+    chunk_index: int
+    page_number: int | None = None
+    section_title: str | None = None
+    content: str
+    char_start: int
+    char_end: int
+    token_count: int
+
+
+class ChunkListResponse(BaseModel):
+    document_id: int
+    filename: str
+    total: int
+    chunks: list[ChunkRead]
+
+
+class DeleteResponse(BaseModel):
+    deleted_id: int
+    filename: str
+    message: str
+
+
+class SearchRequest(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "query": "장애 발생 시 대응 절차는?",
+                "top_k": 5,
+                "document_ids": None,
+                "alpha": 0.55,
+            }
+        }
+    )
+
+    query: str = Field(..., min_length=1, max_length=500, description="검색 질의어")
+    top_k: int = Field(default=5, ge=1, le=20, description="반환할 최대 결과 수")
+    document_ids: list[int] | None = Field(
+        default=None,
+        description="특정 문서 ID 목록으로 검색 범위 필터링 (None이면 전체 검색)",
+    )
+    alpha: float = Field(
+        default=0.55,
+        ge=0.0,
+        le=1.0,
+        description="하이브리드 결합 가중치 (1.0=BM25 전용, 0.0=TF-IDF 코사인 전용)",
+    )
+
+
+class SummarySentence(BaseModel):
+    text: str = Field(..., description="근거 기반 요약 문장")
+    citations: list[int] = Field(
+        default_factory=list, description="인용된 출처 순위 번호 목록 (예: [1, 2])"
+    )
+
+
+class SummaryResult(BaseModel):
+    text: str = Field(..., description="인라인 출처 번호가 포함된 전체 요약 텍스트")
+    sentences: list[SummarySentence] = Field(default_factory=list)
+    engine: str = Field(..., description="요약 엔진 식별자")
+
+
+class SearchResultItem(BaseModel):
+    rank: int
+    chunk_id: int
+    document_id: int
+    filename: str
+    file_type: str
+    page_number: int | None = None
+    section_title: str | None = None
+    chunk_index: int
+    char_start: int
+    char_end: int
+    score: float = Field(..., description="결합 하이브리드 점수 (0~1)")
+    score_percent: float = Field(..., description="결합 점수 백분율 (0~100)")
+    bm25_score: float = Field(..., description="정규화된 BM25 점수 (0~1)")
+    tfidf_score: float = Field(..., description="정규화된 TF-IDF 코사인 점수 (0~1)")
+    content: str
+    highlighted_html: str = Field(
+        ..., description="HTML 이스케이프 및 <mark> 하이라이트가 적용된 안전한 스니펫"
+    )
+    prev_context: str | None = Field(default=None, description="이전 청크 문맥")
+    next_context: str | None = Field(default=None, description="다음 청크 문맥")
+
+
+class SearchResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "query": "장애 발생 시 대응 절차는?",
+                "total_hits": 2,
+                "latency_ms": 4.2,
+                "alpha": 0.55,
+                "top_k": 5,
+                "summary": {
+                    "text": "P0/P1 장애 감지 후 5분 이내에 온콜 엔지니어가 상황실을 개설합니다 [1].",
+                    "sentences": [
+                        {
+                            "text": "P0/P1 장애 감지 후 5분 이내에 온콜 엔지니어가 상황실을 개설합니다.",
+                            "citations": [1],
+                        }
+                    ],
+                    "engine": "extractive-hybrid-v1",
+                },
+                "results": [],
+            }
+        }
+    )
+
+    query: str
+    total_hits: int
+    latency_ms: float
+    alpha: float
+    top_k: int
+    summary: SummaryResult
+    results: list[SearchResultItem]
+
+
+class SearchHistoryItem(BaseModel):
+    query: str
+    result_count: int
+    created_at: datetime
+
+
+class StatsResponse(BaseModel):
+    total_documents: int
+    total_chunks: int
+    total_searches: int
+    file_type_counts: dict[str, int]
+    recent_searches: list[SearchHistoryItem]
+
+
+class HealthResponse(BaseModel):
+    status: str = "ok"
+    documents: int
+    chunks: int
