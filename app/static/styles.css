@@ -192,3 +192,18 @@ dialog#analytics-modal[open] {
 .custom-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.7);
 }
+
+/* Interactive 1-5 star feedback widget */
+.star-btn {
+  color: #cbd5e1;
+  transition: color 120ms ease, transform 120ms ease;
+  line-height: 1;
+}
+.dark .star-btn {
+  color: #475569;
+}
+.star-btn.star-active,
+.star-btn:hover {
+  color: #f59e0b;
+  transform: scale(1.12);
+}

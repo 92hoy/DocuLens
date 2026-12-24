@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.api import documents, search
+from app.api import documents, feedback, search
 from app.core.config import settings
 from app.db.database import SessionLocal, init_db
 from app.services.search_engine import search_engine
@@ -38,14 +38,15 @@ app = FastAPI(
     title=f"{settings.APP_NAME} API",
     version=settings.APP_VERSION,
     description=(
-        "외부 API 키 없이 100% 로컬에서 동작하는 문서(PDF·Markdown·TXT) 지식 검색 & "
-        "출처 하이라이트 엔진입니다. BM25 + TF-IDF char_wb 하이브리드 스코어링과 "
-        "XSS 안전 `<mark>` 하이라이트, 근거 기반 핵심 요약을 제공합니다."
+        "외부 API 키 없이 100% 로컬에서 동작하는 문서(PDF·DOCX·XLSX·Markdown·TXT) 지식 검색 & "
+        "출처 하이라이트 엔진입니다. BM25 + TF-IDF char_wb 하이브리드 스코어링, "
+        "엑셀 지표 분석, 별점 피드백 학습형 리랭킹을 제공합니다."
     ),
     lifespan=lifespan,
     openapi_tags=[
         {"name": "Search", "description": "하이브리드 검색 및 근거 요약 API"},
-        {"name": "Documents", "description": "문서 업로드·조회·청크·삭제 API"},
+        {"name": "Documents", "description": "문서 업로드·조회·청크·엑셀 분석·삭제 API"},
+        {"name": "Feedback", "description": "별점(1~5점) 피드백 학습형 리랭킹 API"},
         {"name": "System", "description": "통계, 검색 히스토리, 헬스 체크 API"},
     ],
 )
@@ -55,6 +56,7 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 app.include_router(documents.router)
 app.include_router(search.router)
+app.include_router(feedback.router)
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)

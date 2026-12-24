@@ -38,6 +38,7 @@ def hybrid_search(
         document_ids=payload.document_ids,
         file_types=payload.file_types,
         alpha=payload.alpha,
+        use_feedback_rerank=payload.use_feedback_rerank,
     )
 
 

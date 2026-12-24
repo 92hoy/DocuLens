@@ -162,6 +162,7 @@ class HybridSearchEngine:
         document_ids: list[int] | None = None,
         file_types: list[str] | None = None,
         alpha: float = 0.55,
+        use_feedback_rerank: bool = True,
         log_search: bool = True,
     ) -> SearchResponse:
         """Run hybrid search, fuse normalized scores, highlight matches, and summarize."""
@@ -235,33 +236,51 @@ class HybridSearchEngine:
         norm_tfidf = _min_max_normalize(cand_tfidf, treat_constant_positive_as_raw=True)
         combined = alpha * norm_bm25 + (1.0 - alpha) * norm_tfidf
 
+        from app.services.feedback_ranker import MAX_TOTAL_ADJUSTMENT, feedback_ranker
         from app.services.highlighter import extract_highlight_terms
 
         q_word_tokens = set(extract_highlight_terms(cleaned_query)) or {
             t for t in _TOKEN_RE.findall(unicodedata.normalize("NFKC", cleaned_query).lower()) if len(t) >= 2
         }
 
-        scored_candidates: list[tuple[float, float, float, float, float, int]] = []
+        chunk_adj: dict[int, float] = {}
+        doc_adj: dict[int, float] = {}
+        if use_feedback_rerank:
+            cand_chunk_ids = {chunks[i].chunk_id for i in candidate_indices}
+            cand_doc_ids = {chunks[i].document_id for i in candidate_indices}
+            chunk_adj, doc_adj = feedback_ranker.compute_adjustments(
+                db=db,
+                query=cleaned_query,
+                candidate_chunk_ids=cand_chunk_ids,
+                candidate_doc_ids=cand_doc_ids,
+            )
+
+        scored_candidates: list[tuple[float, float, float, float, float, float, int]] = []
         for local_pos, global_idx in enumerate(candidate_indices):
             r_bm25 = float(cand_bm25[local_pos])
             r_tfidf = float(cand_tfidf[local_pos])
+            c_meta = chunks[global_idx]
             chunk_lower = (
-                f"{chunks[global_idx].section_title or ''} "
-                f"{chunks[global_idx].filename} "
-                f"{chunks[global_idx].content}"
+                f"{c_meta.section_title or ''} {c_meta.filename} {c_meta.content}"
             ).lower()
             has_exact_word = any(wt in chunk_lower for wt in q_word_tokens)
             if not has_exact_word and r_tfidf < 0.09:
                 continue
             if r_bm25 <= 0.0 and r_tfidf < 0.04:
                 continue
+
+            raw_boost = chunk_adj.get(c_meta.chunk_id, 0.0) + doc_adj.get(c_meta.document_id, 0.0)
+            boost = max(-MAX_TOTAL_ADJUSTMENT, min(MAX_TOTAL_ADJUSTMENT, raw_boost))
+            final_score = max(0.0, min(1.0, float(combined[local_pos]) + boost))
+
             scored_candidates.append(
                 (
-                    float(combined[local_pos]),
+                    final_score,
                     r_tfidf,
                     r_bm25,
                     float(norm_bm25[local_pos]),
                     float(norm_tfidf[local_pos]),
+                    boost,
                     global_idx,
                 )
             )
@@ -272,7 +291,7 @@ class HybridSearchEngine:
         results: list[SearchResultItem] = []
         summary_hits: list[HitForSummary] = []
 
-        for rank, (comb_score, _, _, n_bm25, n_tfidf, global_idx) in enumerate(top_items, start=1):
+        for rank, (comb_score, _, _, n_bm25, n_tfidf, boost, global_idx) in enumerate(top_items, start=1):
             c = chunks[global_idx]
             prev_ctx, next_ctx = self._fetch_adjacent_context(db, c.document_id, c.chunk_index)
             score_rounded = round(comb_score, 4)
@@ -293,6 +312,7 @@ class HybridSearchEngine:
                     score_percent=round(score_rounded * 100, 1),
                     bm25_score=round(n_bm25, 4),
                     tfidf_score=round(n_tfidf, 4),
+                    feedback_boost=round(boost, 4),
                     content=c.content,
                     highlighted_html=highlight_text(c.content, cleaned_query),
                     prev_context=prev_ctx,
