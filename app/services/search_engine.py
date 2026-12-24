@@ -160,6 +160,7 @@ class HybridSearchEngine:
         query: str,
         top_k: int = 5,
         document_ids: list[int] | None = None,
+        file_types: list[str] | None = None,
         alpha: float = 0.55,
         log_search: bool = True,
     ) -> SearchResponse:
@@ -189,13 +190,19 @@ class HybridSearchEngine:
                 results=[],
             )
 
-        if document_ids is not None:
-            allowed_ids = set(document_ids)
-            candidate_indices = [
-                i for i, item in enumerate(chunks) if item.document_id in allowed_ids
-            ]
-        else:
-            candidate_indices = list(range(len(chunks)))
+        allowed_ids = set(document_ids) if document_ids is not None else None
+        allowed_types = (
+            {ft.strip().lower().lstrip(".") for ft in file_types if ft and ft.strip()}
+            if file_types is not None
+            else None
+        )
+
+        candidate_indices = [
+            i
+            for i, item in enumerate(chunks)
+            if (allowed_ids is None or item.document_id in allowed_ids)
+            and (allowed_types is None or item.file_type.lower() in allowed_types)
+        ]
 
         if not candidate_indices:
             latency_ms = round((time.perf_counter() - started) * 1000, 2)

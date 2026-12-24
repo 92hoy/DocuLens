@@ -5,6 +5,7 @@ from pathlib import Path
 from app.services.parsers.base import BaseParser, DocumentParseError, ParsedDocument
 from app.services.parsers.docx_parser import DocxParser
 from app.services.parsers.text_parsers import MarkdownParser, PdfParser, TxtParser
+from app.services.parsers.xlsx_parser import XlsxParser
 
 
 class ParserRegistry:
@@ -49,6 +50,7 @@ def build_default_registry() -> ParserRegistry:
     registry.register(MarkdownParser())
     registry.register(TxtParser())
     registry.register(DocxParser())
+    registry.register(XlsxParser())
     return registry
 
 

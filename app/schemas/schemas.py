@@ -116,6 +116,10 @@ class SearchRequest(BaseModel):
         default=None,
         description="특정 문서 ID 목록으로 검색 범위 필터링 (None이면 전체 검색)",
     )
+    file_types: list[str] | None = Field(
+        default=None,
+        description="파일 확장자 필터 (예: ['pdf', 'xlsx', 'docx']). None이면 전체 포맷 검색",
+    )
     alpha: float = Field(
         default=0.55,
         ge=0.0,

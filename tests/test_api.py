@@ -23,22 +23,24 @@ def test_seeded_documents_and_stats(isolated_env):
     docs_res = client.get("/api/documents")
     assert docs_res.status_code == 200
     payload = docs_res.json()
-    assert payload["total"] == 5
+    assert payload["total"] == 6
     filenames = {d["filename"] for d in payload["documents"]}
     assert "onboarding_guide.md" in filenames
     assert "incident_response_playbook.md" in filenames
     assert "security_deployment_policy.md" in filenames
     assert "platform_sla_handbook.pdf" in filenames
     assert "product_release_spec.docx" in filenames
+    assert "q4_service_metrics.xlsx" in filenames
 
     stats_res = client.get("/api/stats")
     assert stats_res.status_code == 200
     stats = stats_res.json()
-    assert stats["total_documents"] == 5
+    assert stats["total_documents"] == 6
     assert stats["total_chunks"] > 0
     assert stats["file_type_counts"].get("md") == 3
     assert stats["file_type_counts"].get("pdf") == 1
     assert stats["file_type_counts"].get("docx") == 1
+    assert stats["file_type_counts"].get("xlsx") == 1
 
 
 def test_search_endpoint_returns_summary_highlights_and_context(isolated_env):

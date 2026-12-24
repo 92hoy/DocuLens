@@ -36,6 +36,7 @@ def hybrid_search(
         query=payload.query,
         top_k=payload.top_k,
         document_ids=payload.document_ids,
+        file_types=payload.file_types,
         alpha=payload.alpha,
     )
 

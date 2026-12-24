@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     CHUNK_SIZE: int = 500
     CHUNK_OVERLAP: int = 100
     MAX_UPLOAD_SIZE_MB: int = 15
+    MAX_XLSX_ROWS: int = 5000
 
     DEFAULT_TOP_K: int = 5
     DEFAULT_ALPHA: float = 0.55
