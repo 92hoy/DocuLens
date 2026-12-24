@@ -112,35 +112,49 @@
           <div id="stat-docs" class="text-lg font-bold font-mono text-slate-900 dark:text-white leading-snug">0</div>
         </div>
         <div class="rounded-lg bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] px-3 py-2">
-          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">인덱스 청크</div>
+          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">문서 조각</div>
           <div id="stat-chunks" class="text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400 leading-snug">0</div>
         </div>
       </div>
 
       <!-- Source Ingestion Tabs: File Upload / Local Folder Sync -->
       <div class="px-5 pt-3 pb-3">
-        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155] mb-3" role="tablist" aria-label="문서 추가 방식">
+        <div class="flex items-center gap-1.5 mb-3">
+          <div class="flex-1 grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155]" role="tablist" aria-label="문서 추가 방식">
+            <button
+              id="tab-btn-upload"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              class="sidebar-tab px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-[#1E293B] text-indigo-600 dark:text-indigo-300 shadow-sm transition-all"
+            >
+              파일 업로드
+            </button>
+            <button
+              id="tab-btn-folders"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              class="sidebar-tab px-2 py-1.5 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-all"
+            >
+              로컬 폴더 연동
+            </button>
+          </div>
           <button
-            id="tab-btn-upload"
             type="button"
-            role="tab"
-            aria-selected="true"
-            class="px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-[#1E293B] text-indigo-600 dark:text-indigo-300 shadow-sm transition-all"
-          >
-            파일 업로드
-          </button>
-          <button
-            id="tab-btn-folders"
-            type="button"
-            role="tab"
-            aria-selected="false"
-            class="px-2 py-1.5 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-all"
-          >
-            로컬 폴더 연동
-          </button>
+            class="help-tip-btn shrink-0"
+            data-help-tip="1"
+            interestfor="tip-folder-sync"
+            popovertarget="tip-folder-sync"
+            popovertargetaction="show"
+            aria-label="로컬 폴더 연동 도움말"
+          >?</button>
+          <div id="tip-folder-sync" popover="hint" role="tooltip" class="help-tip-popover">
+            파일을 일일이 올리지 않고 내 컴퓨터 폴더를 지정해 하위 파일 전체를 한 번에 동기화합니다.
+          </div>
         </div>
 
-        <div id="tab-panel-upload">
+        <div id="tab-panel-upload" role="tabpanel" aria-labelledby="tab-btn-upload" tabindex="0">
           <div
             id="dropzone"
             role="button"
@@ -167,18 +181,18 @@
                 <div id="upload-progress-bar" class="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-300" style="width: 0%"></div>
               </div>
               <p id="upload-progress-label" class="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium mt-1">
-                인덱싱 중...
+                문서 정리 중...
               </p>
             </div>
           </div>
         </div>
 
-        <div id="tab-panel-folders" class="hidden space-y-2.5">
+        <div id="tab-panel-folders" role="tabpanel" aria-labelledby="tab-btn-folders" hidden class="space-y-2.5">
           <form id="folder-add-form" class="space-y-2">
             <input
               id="folder-path-input"
               type="text"
-              placeholder="./sample_docs 또는 허용 루트 하위 경로"
+              placeholder="./sample_docs 또는 안전 허용 폴더 경로"
               class="w-full rounded-lg border border-[#E2E8F0] dark:border-[#334155] bg-slate-50 dark:bg-[#0F172A] px-2.5 py-2 text-xs font-mono text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               aria-label="연동할 로컬 폴더 경로"
             />
@@ -187,9 +201,12 @@
               type="submit"
               class="w-full px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white text-xs font-semibold transition-colors"
             >
-              폴더 등록 및 즉시 동기화
+              폴더 연결하고 문서 가져오기
             </button>
           </form>
+          <p class="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+            보안을 위해 미리 허용된 폴더 안의 문서만 안전하게 불러옵니다.
+          </p>
           <p id="folder-allowed-roots" class="text-[10px] font-mono text-slate-400 dark:text-slate-500 truncate"></p>
           <ul id="folder-list" class="space-y-1.5 max-h-36 overflow-y-auto custom-scroll"></ul>
         </div>
@@ -233,19 +250,43 @@
 
     <!-- Main Search Workspace -->
     <main class="flex-1 min-w-0 flex flex-col">
-      <div class="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10 flex-1 flex flex-col">
+      <div class="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 flex-1 flex flex-col">
+        <!-- Dismissible Quick-Start Guide Banner -->
+        <div
+          id="quickstart-banner"
+          role="region"
+          aria-label="빠른 시작 안내"
+          class="mb-4 flex items-center justify-between gap-3 rounded-xl border border-indigo-200/80 dark:border-indigo-900/70 bg-indigo-50/80 dark:bg-indigo-950/40 px-4 py-2.5 text-xs text-indigo-900 dark:text-indigo-200"
+        >
+          <p class="leading-relaxed">
+            <span class="font-semibold mr-1">💡 시작 팁:</span>PDF·워드·엑셀·마크다운 파일을 올리거나 아래 추천 질문을 눌러보세요. 엑셀 파일은 <strong>'📊 지표 보기'</strong>로 자동 차트 분석도 가능합니다.
+          </p>
+          <button
+            id="quickstart-dismiss"
+            type="button"
+            class="shrink-0 p-1 rounded-md text-indigo-600/80 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-white hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors"
+            aria-label="빠른 시작 안내 닫기"
+            title="닫기"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
         <!-- Hero & Search Bar -->
         <section class="mb-6">
           <div class="mb-5 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
             <div>
               <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 mb-2">
-                BM25 + TF-IDF Hybrid Retrieval
+                내 컴퓨터에서 바로 찾는 문서 검색
               </span>
               <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
                 문서에서 근거 기반 답을 즉시 찾으세요
               </h2>
               <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                외부 API 키 없이 로컬 PDF·Markdown·TXT 지식을 검색하고 출처를 하이라이트합니다.
+                외부 서버 전송 없이 PDF·워드·엑셀·마크다운·TXT를 안전하게 검색하고 출처를 하이라이트합니다.
               </p>
             </div>
             <div id="filter-indicator" class="hidden text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800 self-start sm:self-auto">
@@ -327,9 +368,9 @@
               <div>
                 <div class="flex items-center justify-between text-xs mb-1.5">
                   <label for="setting-topk" class="font-medium text-slate-700 dark:text-slate-200">
-                    최대 반환 청크 수 (<code class="font-mono">top_k</code>)
+                    한 번에 볼 문서 조각 수
                   </label>
-                  <span id="setting-topk-label" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{{ default_top_k }}</span>
+                  <span id="setting-topk-label" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{{ default_top_k }}개</span>
                 </div>
                 <select
                   id="setting-topk"
@@ -344,11 +385,25 @@
               </div>
 
               <div>
-                <div class="flex items-center justify-between text-xs mb-1">
-                  <label for="setting-alpha" class="font-medium text-slate-700 dark:text-slate-200">
-                    BM25 ↔ TF-IDF 가중치 (<code class="font-mono">alpha</code>)
-                  </label>
-                  <span id="setting-alpha-value" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{{ "%.2f"|format(default_alpha) }}</span>
+                <div class="flex items-center justify-between text-xs mb-1.5">
+                  <span class="inline-flex items-center gap-1.5">
+                    <label for="setting-alpha" class="font-medium text-slate-700 dark:text-slate-200">
+                      검색 방식 조절
+                    </label>
+                    <button
+                      type="button"
+                      class="help-tip-btn"
+                      data-help-tip="1"
+                      interestfor="tip-search-weight"
+                      popovertarget="tip-search-weight"
+                      popovertargetaction="show"
+                      aria-label="검색 방식 조절 도움말"
+                    >?</button>
+                    <div id="tip-search-weight" popover="hint" role="tooltip" class="help-tip-popover">
+                      정확한 단어를 찾을 땐 왼쪽, 비슷한 의미·문장을 찾을 땐 오른쪽으로 조절하세요.
+                    </div>
+                  </span>
+                  <span id="setting-alpha-value" class="font-mono text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">균형</span>
                 </div>
                 <input
                   id="setting-alpha"
@@ -356,21 +411,19 @@
                   min="0"
                   max="1"
                   step="0.05"
-                  value="{{ default_alpha }}"
+                  value="{{ "%.2f"|format(1 - default_alpha) }}"
                   class="w-full accent-indigo-600 dark:accent-indigo-400 cursor-pointer"
+                  aria-label="검색 방식 조절: 왼쪽은 정확한 단어 우선, 오른쪽은 비슷한 문맥 우선"
                 />
-                <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">
-                  <span id="weight-tfidf-label">TF-IDF {{ ((1 - default_alpha) * 100)|round|int }}%</span>
-                  <span id="weight-bm25-label">BM25 {{ (default_alpha * 100)|round|int }}%</span>
+                <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  <span id="weight-bm25-label">정확한 단어 우선 {{ (default_alpha * 100)|round|int }}%</span>
+                  <span id="weight-tfidf-label">비슷한 문맥 우선 {{ ((1 - default_alpha) * 100)|round|int }}%</span>
                 </div>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
-                  값을 높이면 정확한 키워드(BM25), 낮추면 철자/문맥 유사도(TF-IDF char_wb) 비중이 커집니다.
-                </p>
               </div>
 
               <div class="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] space-y-2.5">
                 <label class="flex items-center justify-between gap-2 text-xs cursor-pointer">
-                  <span class="font-medium text-slate-700 dark:text-slate-200">피드백 학습 리랭킹 적용</span>
+                  <span class="font-medium text-slate-700 dark:text-slate-200">별점 피드백 자동 반영</span>
                   <input
                     id="setting-feedback-rerank"
                     type="checkbox"
@@ -381,19 +434,19 @@
 
                 <div class="rounded-xl bg-slate-50 dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155] p-3 space-y-1.5">
                   <div class="flex items-center justify-between text-[11px]">
-                    <span class="font-medium text-slate-500 dark:text-slate-400">누적 피드백</span>
+                    <span class="font-medium text-slate-500 dark:text-slate-400">남겨주신 별점</span>
                     <span id="fb-stats-count" class="font-mono font-semibold text-slate-800 dark:text-slate-100">0건</span>
                   </div>
                   <div class="flex items-center justify-between text-[11px]">
-                    <span class="font-medium text-slate-500 dark:text-slate-400">학습된 추천 alpha</span>
-                    <span id="fb-stats-alpha" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{{ "%.2f"|format(default_alpha) }}</span>
+                    <span class="font-medium text-slate-500 dark:text-slate-400">추천 단어 우선 비중</span>
+                    <span id="fb-stats-alpha" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{{ (default_alpha * 100)|round|int }}%</span>
                   </div>
                   <button
                     id="apply-recommended-alpha"
                     type="button"
                     class="w-full mt-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/70 dark:text-indigo-300 transition-colors"
                   >
-                    학습된 추천 가중치 적용
+                    추천 검색 비율 적용하기
                   </button>
                 </div>
               </div>
@@ -401,14 +454,27 @@
           </div>
 
           <!-- Extension Filter Chips -->
-          <div id="ext-filter-bar" class="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="파일 확장자 필터">
-            <span class="text-[11px] font-medium text-slate-400 dark:text-slate-500 mr-0.5">포맷 필터:</span>
+          <div id="ext-filter-bar" class="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="파일 종류 필터">
+            <span class="text-[11px] font-medium text-slate-400 dark:text-slate-500 mr-0.5">파일 종류:</span>
             <button type="button" data-ext="all" class="ext-chip ext-chip-active px-2.5 py-0.5 rounded-full text-[11px] font-semibold font-mono bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition-colors">전체</button>
             <button type="button" data-ext="pdf" class="ext-chip px-2.5 py-0.5 rounded-full text-[11px] font-semibold font-mono bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition-colors">PDF</button>
             <button type="button" data-ext="docx" class="ext-chip px-2.5 py-0.5 rounded-full text-[11px] font-semibold font-mono bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition-colors">DOCX</button>
             <button type="button" data-ext="xlsx" class="ext-chip px-2.5 py-0.5 rounded-full text-[11px] font-semibold font-mono bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition-colors">XLSX</button>
             <button type="button" data-ext="md" class="ext-chip px-2.5 py-0.5 rounded-full text-[11px] font-semibold font-mono bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition-colors">MD</button>
             <button type="button" data-ext="txt" class="ext-chip px-2.5 py-0.5 rounded-full text-[11px] font-semibold font-mono bg-white dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition-colors">TXT</button>
+            <button
+              id="tip-ext-trigger"
+              type="button"
+              class="help-tip-btn ml-0.5"
+              data-help-tip="1"
+              interestfor="tip-ext-filter"
+              popovertarget="tip-ext-filter"
+              popovertargetaction="show"
+              aria-label="파일 종류 필터 도움말"
+            >?</button>
+            <div id="tip-ext-filter" popover="hint" role="tooltip" class="help-tip-popover">
+              특정 파일 종류만 골라 검색하면 불필요한 결과를 줄이고 더 정확하게 찾을 수 있습니다.
+            </div>
           </div>
 
           <!-- Sample Question Chips -->
@@ -505,8 +571,8 @@
                 </span>
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white">근거 기반 핵심 요약</h3>
               </div>
-              <span id="summary-engine-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-100/80 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">
-                extractive-hybrid-v1
+              <span id="summary-engine-badge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-100/80 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">
+                자동 핵심 요약
               </span>
             </div>
             <div id="summary-content" class="space-y-2 text-sm leading-relaxed text-slate-800 dark:text-slate-200"></div>
@@ -515,7 +581,7 @@
           <!-- Source Highlight Cards -->
           <div class="space-y-3">
             <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              출처 하이라이트 청크
+              출처 하이라이트 (문서 조각)
             </h3>
             <div id="source-cards" class="space-y-3"></div>
           </div>
@@ -626,6 +692,7 @@
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none" aria-live="polite"></div>
 
+  <script src="/static/tooltips.js"></script>
   <script src="/static/analytics.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/folders.js"></script>

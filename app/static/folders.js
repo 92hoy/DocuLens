@@ -22,16 +22,19 @@
     window.DocuLensApp?.showToast(msg, variant);
   }
 
-  function switchTab(target) {
+  function switchTab(target, focusTab = false) {
     const isFolders = target === "folders";
-    panelUpload.classList.toggle("hidden", isFolders);
-    panelFolders.classList.toggle("hidden", !isFolders);
+    panelUpload.hidden = isFolders;
+    panelFolders.hidden = !isFolders;
     tabBtnUpload.className = isFolders ? INACTIVE_TAB_CLS : ACTIVE_TAB_CLS;
     tabBtnFolders.className = isFolders ? ACTIVE_TAB_CLS : INACTIVE_TAB_CLS;
     tabBtnUpload.setAttribute("aria-selected", String(!isFolders));
     tabBtnFolders.setAttribute("aria-selected", String(isFolders));
     if (isFolders) {
       loadFolders();
+      if (focusTab) tabBtnFolders.focus();
+    } else if (focusTab) {
+      tabBtnUpload.focus();
     }
   }
 
@@ -39,7 +42,7 @@
     if (!folders.length) {
       const li = document.createElement("li");
       li.className = "text-[11px] text-slate-400 dark:text-slate-500 py-2 text-center";
-      li.textContent = "연동된 로컬 폴더가 없습니다.";
+      li.textContent = "연결된 내 컴퓨터 폴더가 없습니다.";
       listEl.replaceChildren(li);
       return;
     }
@@ -66,8 +69,8 @@
       syncBtn.className =
         "px-1.5 py-0.5 rounded text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/60";
       syncBtn.textContent = "↻";
-      syncBtn.title = "증분 재동기화";
-      syncBtn.setAttribute("aria-label", `${folder.display_name} 재동기화`);
+      syncBtn.title = "변경 파일 다시 가져오기";
+      syncBtn.setAttribute("aria-label", `${folder.display_name} 다시 동기화`);
       syncBtn.addEventListener("click", () => resyncFolder(folder.id));
 
       const delBtn = document.createElement("button");
@@ -75,8 +78,8 @@
       delBtn.className =
         "px-1.5 py-0.5 rounded text-[11px] text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40";
       delBtn.textContent = "✕";
-      delBtn.title = "폴더 연동 해제";
-      delBtn.setAttribute("aria-label", `${folder.display_name} 연동 해제`);
+      delBtn.title = "폴더 연결 해제";
+      delBtn.setAttribute("aria-label", `${folder.display_name} 연결 해제`);
       delBtn.addEventListener("click", () => deleteFolder(folder.id, folder.display_name));
 
       btns.append(syncBtn, delBtn);
@@ -99,7 +102,7 @@
       const data = await res.json();
       if (rootsLabel) {
         const names = (data.allowed_roots || []).map((r) => r.split("/").slice(-1)[0] || r);
-        rootsLabel.textContent = `허용 루트: ${names.join(", ") || "없음"}`;
+        rootsLabel.textContent = `안전 허용 폴더: ${names.join(", ") || "없음"}`;
         rootsLabel.title = (data.allowed_roots || []).join("\n");
       }
       renderFolders(data.folders || []);
@@ -124,15 +127,15 @@
   }
 
   async function deleteFolder(folderId, label) {
-    if (!window.confirm(`'${label}' 폴더 연동을 해제하고 동기화된 문서를 제거할까요?`)) return;
+    if (!window.confirm(`'${label}' 폴더 연결을 해제하고 가져온 문서를 제거할까요?`)) return;
     try {
       const res = await fetch(`/api/folders/${folderId}`, { method: "DELETE" });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "연동 해제 실패");
-      notify(data.message || "폴더 연동이 해제되었습니다.", "success");
+      if (!res.ok) throw new Error(data.detail || "연결 해제 실패");
+      notify(data.message || "폴더 연결이 해제되었습니다.", "success");
       await Promise.all([loadFolders(), window.DocuLensApp?.refresh()]);
     } catch (err) {
-      notify(err.message || "연동 해제 오류", "error");
+      notify(err.message || "연결 해제 오류", "error");
     }
   }
 
@@ -140,7 +143,7 @@
     e.preventDefault();
     const pathVal = input.value.trim();
     if (!pathVal) {
-      notify("연동할 폴더 경로를 입력해 주세요.", "info");
+      notify("연결할 폴더 경로를 입력해 주세요.", "info");
       return;
     }
     try {
@@ -150,18 +153,26 @@
         body: JSON.stringify({ folder_path: pathVal }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "폴더 등록 실패");
+      if (!res.ok) throw new Error(data.detail || "폴더 연결 실패");
       input.value = "";
       notify(
-        `폴더 연동 완료: +${data.added} 추가 / ~${data.updated} 갱신 / ${data.skipped} 유지`,
+        `폴더 연결 완료: +${data.added} 추가 / ~${data.updated} 갱신 / ${data.skipped} 유지`,
         "success"
       );
       await Promise.all([loadFolders(), window.DocuLensApp?.refresh()]);
     } catch (err) {
-      notify(err.message || "폴더 등록 오류", "error");
+      notify(err.message || "폴더 연결 오류", "error");
     }
   });
 
   tabBtnUpload.addEventListener("click", () => switchTab("upload"));
   tabBtnFolders.addEventListener("click", () => switchTab("folders"));
+  [tabBtnUpload, tabBtnFolders].forEach((tab) => {
+    tab.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        switchTab(tab === tabBtnUpload ? "folders" : "upload", true);
+      }
+    });
+  });
 })();
