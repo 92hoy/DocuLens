@@ -1,194 +1,228 @@
 # DocuLens
 
-> 외부 API 키 없이 100% 로컬에서 동작하는 **멀티포맷(PDF·DOCX·XLSX·MD·TXT) 지식 검색, 엑셀 지표 분석 & 출처 하이라이트 웹앱**
+> **"내 컴퓨터의 PDF·워드·엑셀·마크다운 문서를 한곳에 모아두고, 질문만 하면 핵심 요약과 정확한 출처(페이지·하이라이트), 엑셀 자동 차트까지 5초 만에 찾아주는 로컬 지식 검색 포털입니다."**
 
 [![CI](https://github.com/92hoy/DocuLens/actions/workflows/ci.yml/badge.svg)](https://github.com/92hoy/DocuLens/actions/workflows/ci.yml)
-[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Python 3.12](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![pypdf](https://img.shields.io/badge/pypdf-5.1+-blue)](https://pypdf.readthedocs.io/)
-[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.5+-F7931E?logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
-[![Pytest](https://img.shields.io/badge/Pytest-8.3+-0A9EDC?logo=pytest&logoColor=white)](https://docs.pytest.org/)
+[![Pytest](https://img.shields.io/badge/Tests-33%20passed-10B981?logo=pytest&logoColor=white)](https://docs.pytest.org/)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
 
-## 목차
+## ⚡ 1분 만에 바로 실행하기
 
-1. [프로젝트 소개 & 핵심 기능](#프로젝트-소개--핵심-기능)
-2. [지원 문서 포맷](#지원-문서-포맷)
-3. [📸 Screenshots](#-screenshots)
-4. [아키텍처](#아키텍처)
-5. [설치부터 실행까지 단계별 매뉴얼](#설치부터-실행까지-단계별-매뉴얼)
-6. [보안 및 환경변수 설정](#보안-및-환경변수-설정)
-7. [하이브리드 검색 & 피드백 리랭킹 원리](#하이브리드-검색--피드백-리랭킹-원리)
-8. [API 엔드포인트 요약](#api-엔드포인트-요약)
-9. [LLM(OpenAI/Gemini) RAG 확장 가이드](#llmopenaigemini-rag-확장-가이드)
-10. [트러블슈팅](#트러블슈팅)
+복잡한 명령어나 API 키 발급이 전혀 필요 없습니다. **Python 3.11 이상**만 설치되어 있으면 아래 한 단계로 설치부터 브라우저 실행까지 자동으로 끝납니다.
 
----
+### macOS / Linux
 
-## 프로젝트 소개 & 핵심 기능
+```bash
+git clone https://github.com/92hoy/DocuLens.git && cd DocuLens && ./start.sh
+```
 
-**DocuLens**는 사내 운영 매뉴얼, Word 기획서, Excel 지표 시트, PDF SLA 핸드북, Markdown 문서를 한 곳에서 안전하게 색인하고 **근거 기반 요약 + 출처 하이라이트 + 데이터 시각화**까지 제공하는 엔터프라이즈 지식 검색 포털입니다.
+### Windows
 
-수 GB의 임베딩 모델 다운로드나 외부 LLM API 키 없이도 **한국어·영어 혼합 질의에서 높은 재현율과 정밀도**를 발휘하도록 설계되었습니다.
+1. 페이지 상단의 **`Code` → `Download ZIP`** 으로 압축을 풉니다 (또는 `git clone`).
+2. 폴더 안의 **`start.bat`** 파일을 **더블클릭**합니다.
+3. 잠시 기다리면 기본 브라우저에서 `http://127.0.0.1:8000` 화면이 자동으로 열립니다.
 
-- **확장형 멀티포맷 파서 레지스트리 (`BaseParser` 전략 패턴)**: `.pdf`, `.docx`(Heading 1~3 + 본문/표 교차 읽기 순서 보존), `.xlsx`(멀티시트 `컬럼: 값` 구조화), `.md`, `.txt`를 통일된 [`ParserRegistry`](app/services/parsers/registry.py)로 처리합니다.
-- **한·영 하이브리드 검색 엔진 + 확장자 필터**: `BM25Okapi`(공백 + 2-gram 복합 토크나이저)와 `TfidfVectorizer`(`char_wb` 2~4-gram)를 Min-Max 정규화 후 가중 결합하며, UI 포맷 필터 칩(`전체`, `PDF`, `DOCX`, `XLSX`, `MD`, `TXT`)과 문서 체크박스로 검색 범위를 즉시 좁힐 수 있습니다.
-- **엑셀(`.xlsx`) 자동 지표 프로파일링 & Chart.js 대시보드**: 시트별 KPI(행/열 수, 결측률), 숫자 컬럼 기초 통계(합계/평균/중앙값/최소/최대), 자동 추천 Chart.js 차트 2종(막대·라인/도넛), 상위 20행 미리보기를 전용 모달에서 제공합니다.
-- **별점(1~5점) 피드백 학습형 리랭킹**: 유사 검색어(Jaccard 유사도)에서 고평점(4~5점) 청크/문서는 가산점(Boost), 저평점(1~2점) 결과는 감점(Penalty)을 적용(`[-0.25, +0.25]` 클램핑)하며, 고평점 신호를 기반으로 추천 `alpha` 가중치를 베이지안 스무딩으로 점진 학습합니다.
-- **안전한 로컬 폴더 재귀 스캔 & 증분 동기화**: 허용 루트(`ALLOWED_SCAN_ROOTS`) 내부 폴더의 하위 디렉터리를 `rglob`으로 스캔해 SHA-256 해시 기반으로 추가/갱신/삭제를 증분 반영합니다. 상위 경로 이동(`..`), 시스템 디렉터리, 허용 루트 외부 심볼릭 링크를 엄격히 차단합니다.
-- **XSS-안전 출처 하이라이트 & 근거 기반 핵심 요약**: 서버 전체 HTML 이스케이프 + 클라이언트 Sanitizer Allowlist 이중 방어로 `<mark>` 하이라이트를 안전하게 렌더링하며, `[1]`, `[2]` 인라인 출처 번호가 붙은 핵심 요약을 자동 생성합니다.
-- **초기 샘플 문서 6종 자동 시딩**: 최초 기동 직후 한국어 MD 3종, 3페이지 영문 PDF 1종, 제목+표 포함 DOCX 1종(`product_release_spec.docx`), 2시트 XLSX 1종(`q4_service_metrics.xlsx`)이 자동으로 인덱싱됩니다.
+> 💡 **종료 방법**: 실행된 검은 터미널 창에서 `Ctrl + C`를 누르거나 창을 닫으면 깔끔하게 종료됩니다.  
+> 💡 **처음 켜자마자 체험하기**: 샘플 문서 6종(규정·온보딩·Word 명세서·Excel 실적표·PDF 핸드북)이 자동으로 들어 있어 바로 질문해 볼 수 있습니다.
 
----
+<details>
+<summary>🛠️ 개발자용 수동 설치 · Docker · 테스트 매뉴얼 펼치기</summary>
 
-## 지원 문서 포맷
+<br/>
 
-| 포맷 | 파서 모듈 | 구조 추출 방식 | 주요 방어/기능 |
-| :---: | :--- | :--- | :--- |
-| `PDF` | `PdfParser` | 페이지별 텍스트 추출 (`page_number` 보존) | 빈 페이지·페이지별 디코딩 오류 격리 |
-| `DOCX` | `DocxParser` | XML Body 순서대로 Heading 1~3 및 표(`컬럼: 값`) 교차 추출 | 손상된/빈 `.docx` 예외 방어 |
-| `XLSX` | `XlsxParser` | 시트 이름 → `section_title`, 시트 순번 → `page_number` | `data_only=True`, `MAX_XLSX_ROWS` 상한, Chart.js 지표 대시보드 |
-| `MD` | `MarkdownParser` | `#`~`###` 헤딩 스택 2단계 브레드크럼 추출 | UTF-8 / CP949 다중 인코딩 자동 디코딩 |
-| `TXT` | `TxtParser` | 본문 정규화 및 문단·문장 경계 청킹 | null 문자 제거, NFC 정규화 |
-
----
-
-## 📸 Screenshots
-
-| 라이트 모드 | 다크 모드 |
-| :---: | :---: |
-| ![DocuLens Light Mode](docs/images/doculens-light.png) | ![DocuLens Dark Mode](docs/images/doculens-dark.png) |
-| 라이트 모드 — 멀티포맷 필터 칩, 인라인 `[1]` 요약, `<mark>` 하이라이트 및 5점 피드백 반영 | 다크 모드 — PDF 확장자 필터, 영문 검색 및 문맥 확장 뷰 |
-
----
-
-## 아키텍처
-
-![DocuLens Architecture](docs/images/architecture.png)
-
-> 상세 청킹 전략, 하이브리드 수식, 피드백 리랭킹 및 보안 모델은 [ARCHITECTURE.md](ARCHITECTURE.md)에 정리되어 있습니다.
-
----
-
-## 설치부터 실행까지 단계별 매뉴얼
-
-### 1. 저장소 클론
+#### 1) 수동 가상환경 설치 & 실행
 
 ```bash
 git clone https://github.com/92hoy/DocuLens.git
 cd DocuLens
-```
 
-### 2. 가상환경 생성 및 활성화
+# macOS / Linux
+python3 -m venv .venv && source .venv/bin/activate
+# Windows (PowerShell)
+# python -m venv .venv && .\.venv\Scripts\Activate.ps1
 
-**macOS / Linux:**
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-**Windows (PowerShell):**
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-### 3. 의존성 설치
-
-```bash
 pip install -r requirements.txt
-```
-
-### 4. 환경변수 설정
-
-```bash
 cp .env.example .env
-```
-> Windows PowerShell: `Copy-Item .env.example .env`
-
-### 5. 로컬 서버 실행
-
-```bash
 uvicorn app.main:app --reload
 ```
 
-- **웹 포털 UI**: [http://127.0.0.1:8000](http://127.0.0.1:8000)
-- **Swagger UI (API 문서)**: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-- **헬스 체크**: [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health)
+- 웹 화면: [http://127.0.0.1:8000](http://127.0.0.1:8000)
+- API 문서 (Swagger UI): [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+- 헬스 체크: [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health)
 
-### 6. Docker 빌드 및 실행
+#### 2) Docker로 실행
 
 ```bash
 docker build -t doculens:latest .
 docker run --rm -p 8000:8000 -v $(pwd)/data:/app/data doculens:latest
 ```
 
-### 7. 자동 테스트 실행
+#### 3) 자동 테스트 실행
 
 ```bash
 pytest -v
 ```
 
+</details>
+
 ---
 
-## 보안 및 환경변수 설정
+## 📸 한눈에 보기
 
-`.env.example`의 주요 보안/운영 가드레일입니다.
+| 라이트 모드 (안내 배너 · `?` 툴팁 · 5점 피드백) | 다크 모드 (파일 종류 필터 · 문맥 확장) |
+| :---: | :---: |
+| ![DocuLens Light Mode](docs/images/doculens-light.png) | ![DocuLens Dark Mode](docs/images/doculens-dark.png) |
+
+<p align="center">
+  <strong>📊 엑셀 자동 지표 · 차트 대시보드 (<code>q4_service_metrics.xlsx</code>)</strong>
+</p>
+
+<p align="center">
+  <img src="docs/images/doculens-analytics.png" alt="DocuLens Excel Auto-Analytics Dashboard" width="90%" />
+</p>
+
+---
+
+## 🤔 왜 만들었나요?
+
+| 기존 업무의 불편함 | DocuLens를 쓰면 달라지는 점 |
+| :--- | :--- |
+| 폴더를 5개씩 열어가며 파일명과 내용을 일일이 찾아야 함 | **한 줄 질문**으로 PDF·워드·엑셀·마크다운·TXT 전체를 동시에 검색 |
+| AI 챗봇에 사내 문서를 올리려니 보안·유출이 걱정됨 | **외부 API·서버 전송 0건**, 100% 내 컴퓨터 안에서만 안전하게 처리 |
+| 긴 문서를 다 읽지 않고 핵심만 확인하고 싶음 | **인라인 출처 번호(`[1]`, `[2]`)가 달린 핵심 요약**과 형광펜 하이라이트 제공 |
+| 엑셀 파일 열어서 합계·평균 계산하고 차트 그리기가 번거로움 | **'📊 지표 보기'** 클릭 한 번으로 KPI·기초통계·차트 2종 자동 생성 |
+| 검색할 때마다 같은 문서를 또 찾는 수고로움이 있음 | **별점(1~5점)**만 남기면 다음 비슷한 검색에서 도움이 된 문서가 위로 상승 |
+
+---
+
+## 💡 실제 사용 예시
+
+### 1. 사내 규정 · 인수인계 문서 빠른 검색 (HR · 신규 입사자)
+- `onboarding_guide.md`, `security_deployment_policy.md`, `product_release_spec.docx` 등을 올려두고 **"신규 입사자 개발 환경 세팅"** 또는 **"배포 전 보안 체크리스트"** 처럼 편하게 질문하세요.
+- 핵심 요약과 함께 **어느 파일 몇 페이지/섹션에 적혀 있는지** 바로 하이라이트로 보여줍니다.
+
+### 2. 엑셀 매출 · 운영비 자동 차트 분석 (기획 · 영업 · 운영)
+- 월별 매출이나 부서별 예산이 담긴 `.xlsx` 파일을 올리고 옆에 뜨는 **`📊 지표 보기`** 버튼을 누르세요.
+- 시트별 탭 전환, 합계·평균·중앙값·결측률 요약표, 추이(라인/막대) 및 비중(도넛) 차트, 상위 20행 미리보기가 즉시 열립니다.
+
+### 3. 내 PC 프로젝트 폴더 통째로 연결해 검색 (팀 공용 · 개발)
+- 좌측 상단 **`로컬 폴더 연동`** 탭에서 허용된 폴더 경로를 한 번 등록하면 하위 폴더 안의 모든 지원 문서를 한꺼번에 가져옵니다.
+- 문서가 추가·수정·삭제되면 **`↻` 버튼** 한 번으로 바뀐 파일만 골라 빠르게 반영합니다.
+
+---
+
+## ✨ 핵심 기능 한눈에 보기
+
+| 기능 | 무엇을 해주나요? | 이런 분께 좋아요 |
+| :--- | :--- | :--- |
+| **원클릭 실행기** | `start.sh` / `start.bat` 실행만으로 설치·브라우저 오픈까지 자동 처리 | 터미널이 낯선 비개발자 · HR · 운영팀 |
+| **5종 문서 통합 검색** | PDF · DOCX(표 포함) · XLSX(멀티시트) · MD · TXT 동시 검색 | 여러 형식의 업무 문서를 다루는 모든 팀 |
+| **파일 종류 필터 칩** | `전체 / PDF / DOCX / XLSX / MD / TXT` 원클릭 필터링 | 원하는 형식의 자료만 빠르게 거르고 싶은 분 |
+| **쉬운 `?` 툴팁 & 설정** | 전문 용어 대신 `단어 우선 ↔ 문맥 우선` 슬라이더와 `?` 설명 제공 | 처음 써보는 신규 사용자 |
+| **근거 요약 & 형광펜** | `[1]` 출처 점프 + `<mark>` 하이라이트 + 전후 문맥 펼치기 | 보고서·규정에서 정확한 근거를 찾아야 하는 분 |
+| **📊 엑셀 자동 차트** | 숫자 컬럼 자동 탐지 → KPI · 통계표 · Chart.js 그래프 생성 | 매출·예산·실적 엑셀을 자주 보는 기획/영업팀 |
+| **⭐ 별점 학습 랭킹** | 1~5점 평가로 다음 비슷한 검색의 순위와 단어/문맥 비율 자동 개선 | 자주 찾는 핵심 문서를 빠르게 띄우고 싶은 분 |
+| **안전한 폴더 동기화** | `ALLOWED_SCAN_ROOTS` 내부 폴더만 재귀 스캔, 경로 이탈·링크 탈출 차단 | 보안이 중요한 사내 로컬 환경 사용자 |
+
+---
+
+## 🏗️ 아키텍처 & 기술 상세
+
+<details>
+<summary>📂 개발자 · 기술 면접관용 아키텍처, 보안 설정, API 명세 펼치기</summary>
+
+<br/>
+
+### 시스템 아키텍처
+
+![DocuLens Architecture](docs/images/architecture.png)
+
+> 청킹 전략, BM25+TF-IDF 결합 수식, 피드백 리랭킹 수학적 모델, 보안 가드레일 상세는 [ARCHITECTURE.md](ARCHITECTURE.md)를 참고하세요.
+
+### 지원 포맷 및 파서 레지스트리
+
+| 포맷 | 파서 | 핵심 동작 |
+| :---: | :--- | :--- |
+| `PDF` | `PdfParser` | `pypdf` 페이지별 추출 (`page_number` 보존, 오류 페이지 격리) |
+| `DOCX` | `DocxParser` | XML 본문 순서대로 `Heading 1~3` 및 표(`컬럼: 값`) 교차 추출 |
+| `XLSX` | `XlsxParser` | `data_only=True`, 시트명→`section_title`, `MAX_XLSX_ROWS` 상한 |
+| `MD` | `MarkdownParser` | `#`~`###` 2단계 브레드크럼 섹션 추출 |
+| `TXT` | `TxtParser` | UTF-8 / CP949 / EUC-KR 자동 디코딩 |
+
+### 주요 환경변수 및 보안 설정 (`.env.example`)
 
 | 환경변수 | 기본값 | 설명 |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | `sqlite:///./data/doculens.db` | 로컬 SQLite DB 연결 경로 |
-| `UPLOAD_DIR` | `data/uploads` | 업로드 파일 저장 디렉터리 |
-| `MAX_UPLOAD_SIZE_MB` / `MAX_FILE_SIZE_MB` | `15` | 업로드 및 폴더 동기화 단일 파일 크기 상한 (MB) |
-| `MAX_XLSX_ROWS` | `5000` | 엑셀 시트당 파싱/프로파일링 최대 행 수 상한 |
-| `ALLOWED_SCAN_ROOTS` | `./sample_docs,./data` | 로컬 폴더 재귀 동기화를 허용할 루트 디렉터리(쉼표 구분) |
-| `MAX_SCAN_FILES` | `200` | 단일 폴더 동기화 시 스캔할 최대 파일 개수 상한 |
-| `DEFAULT_TOP_K` / `DEFAULT_ALPHA` | `5` / `0.55` | 기본 반환 청크 수 및 BM25↔TF-IDF 결합 가중치 |
-| `AUTO_SEED_SAMPLE_DOCS` | `true` | 빈 DB 최초 실행 시 `sample_docs/` 6종 자동 시딩 여부 |
+| `DATABASE_URL` | `sqlite:///./data/doculens.db` | 로컬 SQLite DB 경로 |
+| `MAX_UPLOAD_SIZE_MB` / `MAX_FILE_SIZE_MB` | `15` | 업로드·폴더 스캔 단일 파일 크기 상한 (MB) |
+| `MAX_XLSX_ROWS` | `5000` | 엑셀 시트당 파싱·프로파일링 최대 행 수 |
+| `ALLOWED_SCAN_ROOTS` | `./sample_docs,./data` | 로컬 폴더 동기화를 허용할 루트 디렉터리(쉼표 구분) |
+| `MAX_SCAN_FILES` | `200` | 단일 폴더 동기화 최대 스캔 파일 수 |
+| `DEFAULT_TOP_K` / `DEFAULT_ALPHA` | `5` / `0.55` | 기본 반환 문서 조각 수 및 단어↔문맥 가중치 |
+| `AUTO_SEED_SAMPLE_DOCS` | `true` | 빈 DB 최초 기동 시 샘플 문서 6종 자동 시딩 |
 
----
-
-## 하이브리드 검색 & 피드백 리랭킹 원리
-
-각 청크 $c$와 질의 $q$에 대해 후보 집합 기준 Min-Max 정규화 점수를 가중 결합한 뒤, 유사 질의(Jaccard $J \ge 0.25$)에서 수집된 별점 피드백 보정치를 안전 범위로 더해 최종 순위를 산정합니다.
-
-$$\text{Score}(q, c) = \text{clip}\!\Big(\alpha \cdot \widehat{\text{BM25}}(q, c) + (1 - \alpha) \cdot \widehat{\text{Cosine}_{\text{TF-IDF}}}(q, c) + \Delta_{\text{fb}}(q, c),\; 0,\; 1\Big)$$
-
-- $\Delta_{\text{fb}}(q, c) \in [-0.25, +0.25]$: 청크 단위 보정(`[-0.22, +0.22]`) + 문서 단위 보정(`[-0.08, +0.08]`)
-- **적응형 추천 `alpha`**: 고평점(4~5점) 피드백의 BM25 기여 비율을 기본값(`0.55`)과 베이지안 스무딩으로 결합해 `[0.20, 0.85]` 범위 내에서 점진 보정합니다.
-
----
-
-## API 엔드포인트 요약
+### API 엔드포인트 요약
 
 | Method | Endpoint | 태그 | 설명 |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/` | UI | DocuLens 엔터프라이즈 웹 포털 |
+| `GET` | `/` | UI | DocuLens 웹 포털 |
 | `GET` | `/docs` | Docs | OpenAPI / Swagger UI |
 | `POST` | `/api/search` | Search | 하이브리드 검색 (`file_types`, `document_ids`, `alpha`, `use_feedback_rerank`) |
-| `POST` | `/api/documents/upload` | Documents | 멀티포맷(PDF·DOCX·XLSX·MD·TXT) 멀티파일 업로드 및 즉시 인덱싱 |
-| `GET` | `/api/documents` | Documents | 등록된 문서 목록 및 메타데이터 조회 |
-| `GET` | `/api/documents/{id}` | Documents | 단일 문서 상세 및 파싱 원문 조회 |
-| `GET` | `/api/documents/{id}/chunks` | Documents | 문서 청크 분할 목록 및 문자 오프셋 조회 |
-| `GET` | `/api/documents/{id}/analytics` | Documents | 엑셀(`.xlsx`) 자동 KPI·기초통계·Chart.js 데이터셋 조회 |
-| `DELETE` | `/api/documents/{id}` | Documents | 문서·청크 삭제 및 검색 인덱스 즉시 재구축 |
-| `POST` | `/api/feedback` | Feedback | 검색 결과 1~5점 별점 피드백 저장 및 추천 `alpha` 갱신 |
-| `GET` | `/api/feedback/stats` | Feedback | 누적 피드백 수, 평균 별점, 학습된 추천 `alpha` 조회 |
-| `GET` | `/api/folders` | Folders | 연동된 로컬 폴더 목록 및 `ALLOWED_SCAN_ROOTS` 조회 |
-| `POST` | `/api/folders` | Folders | 로컬 폴더 등록 및 즉시 재귀 증분 동기화 |
+| `POST` | `/api/documents/upload` | Documents | 멀티포맷 파일 업로드 및 즉시 인덱싱 |
+| `GET` | `/api/documents` | Documents | 등록 문서 목록 조회 |
+| `GET` | `/api/documents/{id}` | Documents | 문서 상세 및 원문 조회 |
+| `GET` | `/api/documents/{id}/chunks` | Documents | 문서 조각(청크) 분할 목록 조회 |
+| `GET` | `/api/documents/{id}/analytics` | Documents | 엑셀(`.xlsx`) 자동 KPI·통계·차트 데이터 조회 |
+| `DELETE` | `/api/documents/{id}` | Documents | 문서 삭제 및 인덱스 즉시 갱신 |
+| `POST` | `/api/feedback` | Feedback | 1~5점 별점 저장 및 추천 가중치 학습 |
+| `GET` | `/api/feedback/stats` | Feedback | 누적 피드백 통계 및 추천 `alpha` 조회 |
+| `GET` | `/api/folders` | Folders | 연결된 로컬 폴더 및 안전 허용 폴더 조회 |
+| `POST` | `/api/folders` | Folders | 로컬 폴더 연결 및 재귀 증분 동기화 |
 | `POST` | `/api/folders/{id}/sync` | Folders | 등록 폴더 증분 재동기화 (SHA-256 해시 비교) |
-| `DELETE` | `/api/folders/{id}` | Folders | 폴더 연동 해제 및 동기화 문서 일괄 정리 |
-| `GET` | `/api/stats` | System | 총 문서/청크/검색 수, 포맷별 통계, 최근 검색어 히스토리 |
-| `GET` | `/api/health` | System | 서비스 상태 확인 (컨테이너 헬스 체크용) |
+| `DELETE` | `/api/folders/{id}` | Folders | 폴더 연결 해제 및 동기화 문서 일괄 정리 |
+| `GET` | `/api/stats` | System | 문서/조각/검색 통계 및 최근 검색어 |
+| `GET` | `/api/health` | System | 서비스 상태 확인 |
 
----
+### 폴더 구조
 
-## LLM(OpenAI/Gemini) RAG 확장 가이드
+```text
+DocuLens/
+├── start.sh                    # macOS / Linux 원클릭 실행 스크립트
+├── start.bat                   # Windows 원클릭 실행 스크립트 (더블클릭)
+├── app/
+│   ├── api/                    # FastAPI 라우터 (documents, search, feedback, folders)
+│   ├── core/config.py          # Pydantic Settings 보안·환경변수 설정
+│   ├── db/database.py          # SQLAlchemy 2.0 엔진 & 안전한 컬럼 마이그레이션
+│   ├── models/models.py        # Document, Chunk, SearchLog, SearchFeedback, WatchedFolder
+│   ├── schemas/schemas.py      # Pydantic v2 요청·응답 스키마
+│   ├── services/
+│   │   ├── parsers/            # BaseParser 전략 레지스트리 (PDF/DOCX/XLSX/MD/TXT)
+│   │   ├── ingestion.py        # 공통 문서 저장·청크 교체 헬퍼
+│   │   ├── chunker.py          # 문단·문장 경계 보존 청커
+│   │   ├── search_engine.py    # BM25 + TF-IDF 하이브리드 검색 엔진
+│   │   ├── excel_analytics.py  # 엑셀 자동 지표 프로파일링 엔진
+│   │   ├── feedback_ranker.py  # 별점(1~5점) 리랭킹 & 적응형 alpha 학습기
+│   │   ├── folder_sync.py      # 보안 검증 + 재귀 SHA-256 증분 동기화
+│   │   ├── highlighter.py      # XSS 안전 <mark> 하이라이터
+│   │   └── summarizer.py       # BaseSummarizer ABC & 로컬 핵심 요약기
+│   ├── static/                 # app.js, analytics.js, folders.js, tooltips.js, styles.css
+│   └── templates/index.html    # Tailwind CDN 웹 포털
+├── sample_docs/                # 샘플 문서 6종 (MD 3, PDF 1, DOCX 1, XLSX 1)
+├── docs/images/                # README 스크린샷 및 아키텍처 다이어그램
+├── tests/                      # pytest 자동 테스트 (33개)
+├── Dockerfile
+├── ARCHITECTURE.md
+└── LICENSE
+```
 
-`app/services/summarizer.py`의 `BaseSummarizer` ABC를 상속해 `search_engine.set_summarizer(...)`로 교체하면 검색 파이프라인 수정 없이 생성형 RAG로 즉시 전환할 수 있습니다.
+### LLM(OpenAI / Gemini) RAG 확장 가이드
+
+`app/services/summarizer.py`의 `BaseSummarizer` ABC만 구현해 `search_engine.set_summarizer(...)`로 교체하면 검색 엔진 수정 없이 생성형 RAG로 즉시 확장할 수 있습니다.
 
 ```python
 from app.schemas.schemas import SummaryResult, SummarySentence
@@ -203,8 +237,8 @@ class LLMSummarizer(BaseSummarizer):
         context = "\n\n".join(
             f"[{h.rank}] {h.filename} ({h.section_title}):\n{h.content}" for h in hits
         )
-        # TODO: Call OpenAI / Gemini SDK with `query` and `context`
-        answer = "여기에 LLM 응답과 [1], [2] 인라인 출처를 매핑합니다."
+        # TODO: OpenAI / Gemini SDK 호출
+        answer = "여기에 LLM 응답과 [1], [2] 출처 번호를 연결합니다."
         return SummaryResult(
             text=answer,
             sentences=[SummarySentence(text=answer, citations=[h.rank for h in hits[:2]])],
@@ -215,14 +249,14 @@ class LLMSummarizer(BaseSummarizer):
 search_engine.set_summarizer(LLMSummarizer())
 ```
 
----
+### 트러블슈팅
 
-## 트러블슈팅
+- **Windows에서 Python이 없다고 나올 때**: [python.org](https://www.python.org/downloads/)에서 Python 3.11+ 설치 시 **"Add Python to PATH"** 옵션을 꼭 체크하세요.
+- **macOS에서 `./start.sh` 권한 오류**: `chmod +x start.sh` 후 다시 `./start.sh`를 실행하세요.
+- **폴더 연결 시 `403` 오류가 날 때**: `.env`의 `ALLOWED_SCAN_ROOTS` 안에 있는 경로인지, 경로에 `..`나 외부 심볼릭 링크가 없는지 확인하세요.
+- **샘플 문서를 처음 상태로 되돌리고 싶을 때**: `data/doculens.db`를 삭제하고 다시 실행하면 6종 샘플 문서가 자동 복구됩니다.
 
-- **로컬 폴더 등록 시 `403 Forbidden`이 발생하는 경우**: 해당 경로가 `.env`의 `ALLOWED_SCAN_ROOTS` 내부인지, 경로에 `..` 또는 허용 루트 외부를 가리키는 심볼릭 링크가 포함되어 있지 않은지 확인하세요.
-- **PDF 텍스트가 추출되지 않는 경우**: 스캔 이미지 기반 PDF는 OCR 전처리가 필요합니다.
-- **샘플 문서 6종을 초기화하고 싶은 경우**: `data/doculens.db`를 삭제하고 서버를 재시작하면 자동 재시딩됩니다.
-- **Windows 한글 파일명 업로드**: PowerShell 인코딩을 UTF-8(`chcp 65001`)로 설정해 사용하세요.
+</details>
 
 ---
 

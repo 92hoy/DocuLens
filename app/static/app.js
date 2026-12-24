@@ -60,7 +60,17 @@
     modalClose: document.getElementById("modal-close"),
     modalBody: document.getElementById("modal-body"),
     toastContainer: document.getElementById("toast-container"),
+    quickstartBanner: document.getElementById("quickstart-banner"),
+    quickstartDismiss: document.getElementById("quickstart-dismiss"),
   };
+
+  const QUICKSTART_KEY = "doculens-quickstart-dismissed";
+
+  // Slider left (0) = exact word (alpha 1.0), slider right (1) = context (alpha 0.0).
+  function getCurrentAlpha() {
+    const raw = Number(els.settingAlpha?.value ?? 0.45);
+    return Number(Math.max(0, Math.min(1, 1 - raw)).toFixed(2));
+  }
 
   // --- Theme Management ---
   function applyTheme(theme) {
@@ -243,13 +253,19 @@
 
   function updateSettingsLabels() {
     const topK = Number(els.settingTopK.value);
-    const alpha = Number(els.settingAlpha.value);
+    const alpha = getCurrentAlpha();
     const bm25Pct = Math.round(alpha * 100);
     const tfidfPct = 100 - bm25Pct;
-    els.settingTopKLabel.textContent = String(topK);
-    els.settingAlphaValue.textContent = alpha.toFixed(2);
-    els.weightBm25Label.textContent = `BM25 ${bm25Pct}%`;
-    els.weightTfidfLabel.textContent = `TF-IDF ${tfidfPct}%`;
+    els.settingTopKLabel.textContent = `${topK}개`;
+    if (bm25Pct >= 65) {
+      els.settingAlphaValue.textContent = "단어 우선";
+    } else if (tfidfPct >= 65) {
+      els.settingAlphaValue.textContent = "문맥 우선";
+    } else {
+      els.settingAlphaValue.textContent = "균형";
+    }
+    els.weightBm25Label.textContent = `정확한 단어 우선 ${bm25Pct}%`;
+    els.weightTfidfLabel.textContent = `비슷한 문맥 우선 ${tfidfPct}%`;
   }
 
   // --- API Calls ---
@@ -387,20 +403,31 @@
 
       const meta = document.createElement("div");
       meta.className = "text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center flex-wrap gap-1.5 font-mono";
-      meta.textContent = `${doc.page_count}p · ${doc.chunk_count}청크 · ${formatBytes(doc.file_size)}`;
+      meta.textContent = `${doc.page_count}p · ${doc.chunk_count}조각 · ${formatBytes(doc.file_size)}`;
 
       info.append(nameRow, meta);
 
       if ((doc.file_type || "").toLowerCase() === "xlsx") {
+        const analyticsRow = document.createElement("div");
+        analyticsRow.className = "mt-1.5 inline-flex items-center gap-1.5";
+
         const analyticsBtn = document.createElement("button");
         analyticsBtn.type = "button";
         analyticsBtn.className =
-          "mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60 border border-emerald-200/80 dark:border-emerald-800/70 transition-colors";
+          "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60 border border-emerald-200/80 dark:border-emerald-800/70 transition-colors";
         analyticsBtn.textContent = "📊 지표 보기";
         analyticsBtn.addEventListener("click", () => {
           window.DocuLensAnalytics?.open(doc.id, showToast);
         });
-        info.appendChild(analyticsBtn);
+        analyticsRow.appendChild(analyticsBtn);
+
+        const tip = window.DocuLensTooltips?.createToggletip(
+          "엑셀 파일의 시트별 합계·평균·분포를 자동으로 계산해 차트로 보여줍니다.",
+          "엑셀 지표 보기"
+        );
+        if (tip) analyticsRow.appendChild(tip);
+
+        info.appendChild(analyticsRow);
       }
 
       const delBtn = document.createElement("button");
@@ -544,7 +571,7 @@
 
     state.lastQuery = query;
     const topK = Number(els.settingTopK.value) || 5;
-    const alpha = Number(els.settingAlpha.value);
+    const alpha = getCurrentAlpha();
     const useFilter =
       state.documents.length > 0 && state.selectedDocIds.size < state.documents.length;
     const documentIds = useFilter ? Array.from(state.selectedDocIds) : null;
@@ -581,7 +608,7 @@
 
       if (!data.results || data.results.length === 0) {
         els.emptyStateMessage.textContent =
-          data.summary?.text || "다른 키워드로 검색하거나 가중치(alpha)를 조정해 보세요.";
+          data.summary?.text || "다른 단어로 검색하거나 우측 설정에서 검색 방식을 조절해 보세요.";
         setSearchView("empty");
       } else {
         renderSearchResults(data);
@@ -607,9 +634,11 @@
   }
 
   function renderSearchResults(data) {
+    const wordPct = Math.round(data.alpha * 100);
+    const ctxPct = 100 - wordPct;
     els.resultsMeta.textContent = `검색 결과 ${data.total_hits}건 · ${data.latency_ms.toFixed(1)}ms`;
-    els.resultsParams.textContent = `alpha=${data.alpha.toFixed(2)} · top_k=${data.top_k}`;
-    els.summaryEngineBadge.textContent = data.summary?.engine || "extractive-hybrid-v1";
+    els.resultsParams.textContent = `단어 ${wordPct}% · 문맥 ${ctxPct}% · 최대 ${data.top_k}개`;
+    els.summaryEngineBadge.textContent = "자동 핵심 요약";
 
     // Render grounded summary sentences with clickable [N] citations.
     const summaryFrag = document.createDocumentFragment();
@@ -783,6 +812,12 @@
           window.DocuLensAnalytics?.open(item.document_id, showToast);
         });
         actionLeft.appendChild(cardAnalyticsBtn);
+
+        const cardChartTip = window.DocuLensTooltips?.createToggletip(
+          "엑셀 파일의 시트별 합계·평균·분포를 자동으로 계산해 차트로 보여줍니다.",
+          "엑셀 지표 보기"
+        );
+        if (cardChartTip) actionLeft.appendChild(cardChartTip);
       }
 
       const rightWrap = document.createElement("div");
@@ -819,15 +854,23 @@
         starButtons.push(starBtn);
         ratingWrap.appendChild(starBtn);
       }
+      const starTip = window.DocuLensTooltips?.createToggletip(
+        "도움이 된 결과에 높은 별점을 주면 다음 비슷한 검색에서 더 정확한 문서가 위로 올라옵니다.",
+        "별점 평가"
+      );
+      if (starTip) {
+        starTip.classList.add("ml-1");
+        ratingWrap.appendChild(starTip);
+      }
       ratingWrap.appendChild(statusBadge);
 
       const scoreBreakdown = document.createElement("span");
       scoreBreakdown.className = "text-[11px] font-mono text-slate-400 dark:text-slate-500";
       const boostText =
         item.feedback_boost && Math.abs(item.feedback_boost) >= 0.001
-          ? ` · FB ${item.feedback_boost > 0 ? "+" : ""}${(item.feedback_boost * 100).toFixed(0)}%`
+          ? ` · 별점 ${item.feedback_boost > 0 ? "+" : ""}${(item.feedback_boost * 100).toFixed(0)}%`
           : "";
-      scoreBreakdown.textContent = `BM25 ${(item.bm25_score * 100).toFixed(0)}% · TF-IDF ${(item.tfidf_score * 100).toFixed(0)}%${boostText} · #${item.chunk_index}`;
+      scoreBreakdown.textContent = `단어 ${(item.bm25_score * 100).toFixed(0)}% · 문맥 ${(item.tfidf_score * 100).toFixed(0)}%${boostText} · 조각 #${item.chunk_index}`;
 
       rightWrap.append(ratingWrap, scoreBreakdown);
       actions.append(actionLeft, rightWrap);
@@ -928,11 +971,30 @@
 
     if (els.applyRecommendedAlpha) {
       els.applyRecommendedAlpha.addEventListener("click", () => {
-        els.settingAlpha.value = String(state.recommendedAlpha);
+        els.settingAlpha.value = String((1 - state.recommendedAlpha).toFixed(2));
         updateSettingsLabels();
-        showToast(`학습된 추천 alpha (${state.recommendedAlpha.toFixed(2)})가 적용되었습니다.`, "success");
+        const wordPct = Math.round(state.recommendedAlpha * 100);
+        showToast(`추천 검색 비율(단어 우선 ${wordPct}%)이 적용되었습니다.`, "success");
         if (state.lastQuery) {
           runSearch(state.lastQuery);
+        }
+      });
+    }
+
+    if (els.quickstartBanner && els.quickstartDismiss) {
+      try {
+        if (localStorage.getItem(QUICKSTART_KEY) === "1") {
+          els.quickstartBanner.classList.add("hidden");
+        }
+      } catch (_) {
+        // Ignore storage errors.
+      }
+      els.quickstartDismiss.addEventListener("click", () => {
+        els.quickstartBanner.classList.add("hidden");
+        try {
+          localStorage.setItem(QUICKSTART_KEY, "1");
+        } catch (_) {
+          // Ignore storage errors.
         }
       });
     }
@@ -966,7 +1028,7 @@
         els.fbStatsCount.textContent = `${stats.total_feedbacks}건${avgLabel}`;
       }
       if (els.fbStatsAlpha) {
-        els.fbStatsAlpha.textContent = state.recommendedAlpha.toFixed(2);
+        els.fbStatsAlpha.textContent = `${Math.round(state.recommendedAlpha * 100)}%`;
       }
     } catch (_) {
       // Non-blocking feedback stat refresh.
@@ -989,7 +1051,8 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "피드백 저장 실패");
-      showToast(`${rating}점 피드백이 반영되었습니다. 추천 alpha=${data.recommended_alpha.toFixed(2)}`, "success");
+      const recPct = Math.round(Number(data.recommended_alpha ?? 0.55) * 100);
+      showToast(`${rating}점 별점이 반영되었습니다. 추천 단어 비중 ${recPct}%`, "success");
       loadFeedbackStats();
       return true;
     } catch (err) {
