@@ -126,6 +126,10 @@ class SearchRequest(BaseModel):
         le=1.0,
         description="하이브리드 결합 가중치 (1.0=BM25 전용, 0.0=TF-IDF 코사인 전용)",
     )
+    use_feedback_rerank: bool = Field(
+        default=True,
+        description="별점 피드백 기반 리랭킹(Boost/Penalty) 적용 여부",
+    )
 
 
 class SummarySentence(BaseModel):
@@ -156,6 +160,7 @@ class SearchResultItem(BaseModel):
     score_percent: float = Field(..., description="결합 점수 백분율 (0~100)")
     bm25_score: float = Field(..., description="정규화된 BM25 점수 (0~1)")
     tfidf_score: float = Field(..., description="정규화된 TF-IDF 코사인 점수 (0~1)")
+    feedback_boost: float = Field(default=0.0, description="피드백 리랭킹 보정치 (-0.25~+0.25)")
     content: str
     highlighted_html: str = Field(
         ..., description="HTML 이스케이프 및 <mark> 하이라이트가 적용된 안전한 스니펫"
@@ -256,3 +261,36 @@ class ExcelAnalyticsResponse(BaseModel):
     filename: str
     total_sheets: int
     sheets: list[SheetAnalytics]
+
+
+class FeedbackCreate(BaseModel):
+    query: str = Field(..., min_length=1, max_length=500, description="평가 대상 검색 질의어")
+    document_id: int = Field(..., ge=1, description="문서 ID")
+    chunk_id: int = Field(..., ge=1, description="청크 ID")
+    rating: int = Field(..., ge=1, le=5, description="관련도 별점 (1~5점)")
+    bm25_score: float = Field(default=0.0, ge=0.0, le=1.0)
+    tfidf_score: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+class FeedbackRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    query: str
+    document_id: int
+    chunk_id: int
+    rating: int
+    bm25_score: float
+    tfidf_score: float
+    created_at: datetime
+    recommended_alpha: float
+    total_feedbacks: int
+
+
+class FeedbackStatsResponse(BaseModel):
+    total_feedbacks: int
+    average_rating: float
+    high_rating_count: int
+    low_rating_count: int
+    recommended_alpha: float
+    default_alpha: float

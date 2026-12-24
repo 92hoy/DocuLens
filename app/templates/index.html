@@ -323,6 +323,36 @@
                   값을 높이면 정확한 키워드(BM25), 낮추면 철자/문맥 유사도(TF-IDF char_wb) 비중이 커집니다.
                 </p>
               </div>
+
+              <div class="pt-3 border-t border-[#E2E8F0] dark:border-[#334155] space-y-2.5">
+                <label class="flex items-center justify-between gap-2 text-xs cursor-pointer">
+                  <span class="font-medium text-slate-700 dark:text-slate-200">피드백 학습 리랭킹 적용</span>
+                  <input
+                    id="setting-feedback-rerank"
+                    type="checkbox"
+                    checked
+                    class="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500"
+                  />
+                </label>
+
+                <div class="rounded-xl bg-slate-50 dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155] p-3 space-y-1.5">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-slate-500 dark:text-slate-400">누적 피드백</span>
+                    <span id="fb-stats-count" class="font-mono font-semibold text-slate-800 dark:text-slate-100">0건</span>
+                  </div>
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-slate-500 dark:text-slate-400">학습된 추천 alpha</span>
+                    <span id="fb-stats-alpha" class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{{ "%.2f"|format(default_alpha) }}</span>
+                  </div>
+                  <button
+                    id="apply-recommended-alpha"
+                    type="button"
+                    class="w-full mt-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/70 dark:text-indigo-300 transition-colors"
+                  >
+                    학습된 추천 가중치 적용
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 

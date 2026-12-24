@@ -10,6 +10,7 @@
     selectedFileType: "all",
     lastQuery: "",
     modalRawText: "",
+    recommendedAlpha: 0.55,
   };
 
   const els = {
@@ -35,6 +36,10 @@
     settingAlphaValue: document.getElementById("setting-alpha-value"),
     weightBm25Label: document.getElementById("weight-bm25-label"),
     weightTfidfLabel: document.getElementById("weight-tfidf-label"),
+    settingFeedbackRerank: document.getElementById("setting-feedback-rerank"),
+    fbStatsCount: document.getElementById("fb-stats-count"),
+    fbStatsAlpha: document.getElementById("fb-stats-alpha"),
+    applyRecommendedAlpha: document.getElementById("apply-recommended-alpha"),
     recentSearchesWrap: document.getElementById("recent-searches-wrap"),
     recentSearchesList: document.getElementById("recent-searches-list"),
     loadingSkeleton: document.getElementById("loading-skeleton"),
@@ -566,6 +571,7 @@
           alpha,
           document_ids: documentIds,
           file_types: fileTypes,
+          use_feedback_rerank: els.settingFeedbackRerank ? els.settingFeedbackRerank.checked : true,
         }),
       });
       const data = await res.json();
@@ -779,11 +785,52 @@
         actionLeft.appendChild(cardAnalyticsBtn);
       }
 
+      const rightWrap = document.createElement("div");
+      rightWrap.className = "flex flex-wrap items-center gap-3";
+
+      // Interactive 1-5 star feedback rating widget
+      const ratingWrap = document.createElement("div");
+      ratingWrap.className = "inline-flex items-center gap-0.5";
+      ratingWrap.setAttribute("role", "group");
+      ratingWrap.setAttribute("aria-label", `출처 #${item.rank} 관련도 별점 평가`);
+
+      const statusBadge = document.createElement("span");
+      statusBadge.className =
+        "hidden ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70";
+      statusBadge.textContent = "피드백 반영됨";
+
+      const starButtons = [];
+      for (let star = 1; star <= 5; star++) {
+        const starBtn = document.createElement("button");
+        starBtn.type = "button";
+        starBtn.className = "star-btn text-sm px-0.5 cursor-pointer";
+        starBtn.textContent = "★";
+        starBtn.title = `${star}점 평가`;
+        starBtn.setAttribute("aria-label", `${star}점`);
+        starBtn.addEventListener("click", async () => {
+          const ok = await submitFeedback(data.query, item, star);
+          if (ok) {
+            starButtons.forEach((b, idx) => {
+              b.classList.toggle("star-active", idx < star);
+            });
+            statusBadge.classList.remove("hidden");
+          }
+        });
+        starButtons.push(starBtn);
+        ratingWrap.appendChild(starBtn);
+      }
+      ratingWrap.appendChild(statusBadge);
+
       const scoreBreakdown = document.createElement("span");
       scoreBreakdown.className = "text-[11px] font-mono text-slate-400 dark:text-slate-500";
-      scoreBreakdown.textContent = `BM25 ${(item.bm25_score * 100).toFixed(0)}% · TF-IDF ${(item.tfidf_score * 100).toFixed(0)}% · #${item.chunk_index}`;
+      const boostText =
+        item.feedback_boost && Math.abs(item.feedback_boost) >= 0.001
+          ? ` · FB ${item.feedback_boost > 0 ? "+" : ""}${(item.feedback_boost * 100).toFixed(0)}%`
+          : "";
+      scoreBreakdown.textContent = `BM25 ${(item.bm25_score * 100).toFixed(0)}% · TF-IDF ${(item.tfidf_score * 100).toFixed(0)}%${boostText} · #${item.chunk_index}`;
 
-      actions.append(actionLeft, scoreBreakdown);
+      rightWrap.append(ratingWrap, scoreBreakdown);
+      actions.append(actionLeft, rightWrap);
       card.append(header, snippet, contextBox, actions);
       cardsFrag.appendChild(card);
     });
@@ -879,6 +926,17 @@
       }
     });
 
+    if (els.applyRecommendedAlpha) {
+      els.applyRecommendedAlpha.addEventListener("click", () => {
+        els.settingAlpha.value = String(state.recommendedAlpha);
+        updateSettingsLabels();
+        showToast(`학습된 추천 alpha (${state.recommendedAlpha.toFixed(2)})가 적용되었습니다.`, "success");
+        if (state.lastQuery) {
+          runSearch(state.lastQuery);
+        }
+      });
+    }
+
     // Global keyboard shortcuts ('/' or Cmd/Ctrl+K)
     document.addEventListener("keydown", (e) => {
       const tag = (document.activeElement?.tagName || "").toLowerCase();
@@ -897,10 +955,54 @@
     });
   }
 
+  async function loadFeedbackStats() {
+    try {
+      const res = await fetch("/api/feedback/stats");
+      if (!res.ok) return;
+      const stats = await res.json();
+      state.recommendedAlpha = Number(stats.recommended_alpha ?? 0.55);
+      if (els.fbStatsCount) {
+        const avgLabel = stats.total_feedbacks ? ` (평균 ${stats.average_rating.toFixed(1)}★)` : "";
+        els.fbStatsCount.textContent = `${stats.total_feedbacks}건${avgLabel}`;
+      }
+      if (els.fbStatsAlpha) {
+        els.fbStatsAlpha.textContent = state.recommendedAlpha.toFixed(2);
+      }
+    } catch (_) {
+      // Non-blocking feedback stat refresh.
+    }
+  }
+
+  async function submitFeedback(query, item, rating) {
+    try {
+      const res = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query,
+          document_id: item.document_id,
+          chunk_id: item.chunk_id,
+          rating,
+          bm25_score: item.bm25_score,
+          tfidf_score: item.tfidf_score,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "피드백 저장 실패");
+      showToast(`${rating}점 피드백이 반영되었습니다. 추천 alpha=${data.recommended_alpha.toFixed(2)}`, "success");
+      loadFeedbackStats();
+      return true;
+    } catch (err) {
+      showToast(err.message || "피드백 저장 중 오류가 발생했습니다.", "error");
+      return false;
+    }
+  }
+
   // --- Bootstrap ---
   updateSettingsLabels();
   setupPopoverCompatibility();
   bindEvents();
   loadDocuments();
   loadStats();
+  loadFeedbackStats();
 })();

@@ -74,3 +74,31 @@ class SearchLog(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utc_now
     )
+
+
+class SearchFeedback(Base):
+    """User relevance rating (1-5 stars) used for query-similar reranking and adaptive alpha tuning."""
+
+    __tablename__ = "search_feedback"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    query: Mapped[str] = mapped_column(String(500), nullable=False, index=True)
+    query_tokens: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    document_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    chunk_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("chunks.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    rating: Mapped[int] = mapped_column(Integer, nullable=False)
+    bm25_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    tfidf_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now
+    )
