@@ -998,6 +998,11 @@
     }
   }
 
+  window.DocuLensApp = {
+    refresh: () => Promise.all([loadDocuments(), loadStats()]),
+    showToast,
+  };
+
   // --- Bootstrap ---
   updateSettingsLabels();
   setupPopoverCompatibility();

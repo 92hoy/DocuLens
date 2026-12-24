@@ -24,7 +24,12 @@ class Settings(BaseSettings):
     CHUNK_SIZE: int = 500
     CHUNK_OVERLAP: int = 100
     MAX_UPLOAD_SIZE_MB: int = 15
+    MAX_FILE_SIZE_MB: int = 15
     MAX_XLSX_ROWS: int = 5000
+
+    # Comma-separated directories allowed for recursive local folder sync.
+    ALLOWED_SCAN_ROOTS: str = "./sample_docs,./data"
+    MAX_SCAN_FILES: int = 200
 
     DEFAULT_TOP_K: int = 5
     DEFAULT_ALPHA: float = 0.55
@@ -41,7 +46,21 @@ class Settings(BaseSettings):
 
     @property
     def max_upload_bytes(self) -> int:
-        return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+        return min(self.MAX_UPLOAD_SIZE_MB, self.MAX_FILE_SIZE_MB) * 1024 * 1024
+
+    @property
+    def max_file_bytes(self) -> int:
+        return self.MAX_FILE_SIZE_MB * 1024 * 1024
+
+    @property
+    def allowed_scan_root_paths(self) -> list[Path]:
+        roots: list[Path] = []
+        for entry in self.ALLOWED_SCAN_ROOTS.split(","):
+            cleaned = entry.strip()
+            if not cleaned:
+                continue
+            roots.append(Path(cleaned).expanduser().resolve())
+        return roots
 
 
 @lru_cache(maxsize=1)

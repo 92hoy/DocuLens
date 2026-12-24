@@ -51,12 +51,36 @@ class Base(DeclarativeBase):
     """Base declarative class for SQLAlchemy 2.0 ORM models."""
 
 
+def _migrate_sqlite_columns() -> None:
+    """Idempotently add newer nullable columns to existing local SQLite databases."""
+    if not settings.DATABASE_URL.startswith("sqlite"):
+        return
+    with engine.begin() as conn:
+        table_check = conn.exec_driver_sql(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='documents'"
+        ).fetchone()
+        if not table_check:
+            return
+        existing_cols = {
+            row[1] for row in conn.exec_driver_sql("PRAGMA table_info(documents)").fetchall()
+        }
+        migrations = [
+            ("watched_folder_id", "ALTER TABLE documents ADD COLUMN watched_folder_id INTEGER REFERENCES watched_folders(id) ON DELETE CASCADE"),
+            ("source_path", "ALTER TABLE documents ADD COLUMN source_path VARCHAR(1024)"),
+            ("source_mtime", "ALTER TABLE documents ADD COLUMN source_mtime FLOAT"),
+        ]
+        for col_name, ddl in migrations:
+            if col_name not in existing_cols:
+                conn.exec_driver_sql(ddl)
+
+
 def init_db() -> None:
-    """Create database tables if they do not exist."""
+    """Create database tables if they do not exist and apply safe column migrations."""
     from app.models import models  # noqa: F401
 
     _ensure_sqlite_dir(settings.DATABASE_URL)
     Base.metadata.create_all(bind=engine)
+    _migrate_sqlite_columns()
 
 
 def get_db() -> Generator[Session, None, None]:
