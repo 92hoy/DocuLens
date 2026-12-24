@@ -2,6 +2,7 @@
 
 > 외부 API 키 없이 100% 로컬에서 동작하는 **문서(PDF·Markdown·TXT) 지식 검색 & 출처 하이라이트 웹앱**
 
+[![CI](https://github.com/92hoy/DocuLens/actions/workflows/ci.yml/badge.svg)](https://github.com/92hoy/DocuLens/actions/workflows/ci.yml)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![pypdf](https://img.shields.io/badge/pypdf-5.1+-blue)](https://pypdf.readthedocs.io/)
@@ -15,12 +16,13 @@
 ## 목차
 
 1. [프로젝트 소개 & 핵심 기능](#프로젝트-소개--핵심-기능)
-2. [아키텍처 & 폴더 구조](#아키텍처--폴더-구조)
-3. [설치부터 실행까지 단계별 매뉴얼](#설치부터-실행까지-단계별-매뉴얼)
-4. [하이브리드 검색 스코어링 원리](#하이브리드-검색-스코어링-원리)
-5. [API 엔드포인트 요약](#api-엔드포인트-요약)
-6. [LLM(OpenAI/Gemini) RAG 확장 가이드](#llmopenaigemini-rag-확장-가이드)
-7. [트러블슈팅](#트러블슈팅)
+2. [📸 Screenshots](#-screenshots)
+3. [아키텍처 & 폴더 구조](#아키텍처--폴더-구조)
+4. [설치부터 실행까지 단계별 매뉴얼](#설치부터-실행까지-단계별-매뉴얼)
+5. [하이브리드 검색 스코어링 원리](#하이브리드-검색-스코어링-원리)
+6. [API 엔드포인트 요약](#api-엔드포인트-요약)
+7. [LLM(OpenAI/Gemini) RAG 확장 가이드](#llmopenaigemini-rag-확장-가이드)
+8. [트러블슈팅](#트러블슈팅)
 
 ---
 
@@ -35,6 +37,15 @@
 - **XSS-안전 출처 하이라이트 & 근거 기반 핵심 요약**: 모든 원본 텍스트를 HTML 이스케이프한 뒤 일치 구간만 `<mark>` 태그로 감싸며, 프런트엔드에서도 `setHTML` / DOM Allowlist로 이중 방어합니다. 상위 청크에서 인라인 `[1]`, `[2]` 출처 번호가 붙은 핵심 요약을 자동 생성합니다.
 - **클린 엔터프라이즈 포털 UI**: 라이트 모드 기본 + 다크 모드 토글(`localStorage` 저장), 드래그&드롭 멀티파일 업로드, 문서 체크박스 필터링, 검색 설정 팝오버(`top_k`, `alpha`), 전후 문맥 펼치기, 원문 전체 보기 모달, 단축키(`/` 또는 `Cmd/Ctrl+K`)를 지원합니다.
 - **초기 샘플 문서 4종 자동 시딩**: 최초 실행 직후 한국어 Markdown 3종(`onboarding_guide.md`, `incident_response_playbook.md`, `security_deployment_policy.md`)과 3페이지 영문 PDF 핸드북(`platform_sla_handbook.pdf`)이 자동으로 인덱싱됩니다.
+
+---
+
+## 📸 Screenshots
+
+| 라이트 모드 | 다크 모드 |
+| :---: | :---: |
+| ![DocuLens Light Mode](docs/images/doculens-light.png) | ![DocuLens Dark Mode](docs/images/doculens-dark.png) |
+| 라이트 모드 — 하이브리드 검색, 인라인 `[1]` 요약 및 `<mark>` 출처 하이라이트 | 다크 모드 — PDF/영문 검색 및 문맥 확장 뷰 |
 
 ---
 
