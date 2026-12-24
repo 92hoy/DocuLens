@@ -20,8 +20,8 @@ from app.schemas.schemas import (
     UploadErrorItem,
     UploadResponse,
 )
-from app.services.chunker import chunk_document
 from app.services.excel_analytics import profile_xlsx_file
+from app.services.ingestion import persist_parsed_document
 from app.services.parser import SUPPORTED_EXTENSIONS, DocumentParseError, parse_bytes
 from app.services.search_engine import search_engine
 
@@ -42,10 +42,10 @@ def _sanitize_filename(original_name: str | None) -> str:
     response_model=UploadResponse,
     status_code=status.HTTP_201_CREATED,
     summary="문서 멀티파일 업로드 및 즉시 인덱싱",
-    description="PDF, Markdown(.md), TXT 파일을 한 번에 업로드하여 파싱·청킹·하이브리드 인덱스 재구축까지 즉시 수행합니다.",
+    description="지원 포맷(PDF·DOCX·XLSX·MD·TXT)을 한 번에 업로드하여 파싱·청킹·하이브리드 인덱스 재구축까지 즉시 수행합니다.",
 )
 async def upload_documents(
-    files: list[UploadFile] = File(..., description="업로드할 PDF, MD, TXT 파일 목록"),
+    files: list[UploadFile] = File(..., description="업로드할 문서 파일 목록"),
     db: Session = Depends(get_db),
 ) -> UploadResponse:
     if not files:
@@ -88,19 +88,8 @@ async def upload_documents(
 
         try:
             parsed = parse_bytes(content, display_name)
-            chunks = chunk_document(
-                parsed,
-                chunk_size=settings.CHUNK_SIZE,
-                chunk_overlap=settings.CHUNK_OVERLAP,
-            )
         except DocumentParseError as exc:
             errors.append(UploadErrorItem(filename=display_name, reason=str(exc)))
-            continue
-
-        if not chunks:
-            errors.append(
-                UploadErrorItem(filename=display_name, reason="추출된 청크가 없습니다.")
-            )
             continue
 
         safe_name = _sanitize_filename(display_name)
@@ -108,33 +97,23 @@ async def upload_documents(
         dest_path = settings.upload_path / stored_name
         dest_path.write_bytes(content)
 
-        doc = Document(
+        doc, chunk_count = persist_parsed_document(
+            db,
+            parsed,
             filename=display_name,
             stored_path=dest_path.as_posix(),
-            file_type=parsed.file_type,
             file_size=len(content),
             content_hash=hashlib.sha256(content).hexdigest(),
-            page_count=parsed.page_count,
-            chunk_count=len(chunks),
-            raw_text=parsed.raw_text,
             is_sample=False,
         )
-        db.add(doc)
-        db.flush()
-
-        for payload in chunks:
-            db.add(
-                Chunk(
-                    document_id=doc.id,
-                    chunk_index=payload.chunk_index,
-                    page_number=payload.page_number,
-                    section_title=payload.section_title,
-                    content=payload.content,
-                    char_start=payload.char_start,
-                    char_end=payload.char_end,
-                    token_count=payload.token_count,
-                )
+        if chunk_count == 0:
+            db.rollback()
+            dest_path.unlink(missing_ok=True)
+            errors.append(
+                UploadErrorItem(filename=display_name, reason="추출된 청크가 없습니다.")
             )
+            continue
+
         db.commit()
         db.refresh(doc)
         uploaded.append(DocumentSummary.model_validate(doc))

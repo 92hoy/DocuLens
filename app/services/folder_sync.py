@@ -18,9 +18,9 @@ import re
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.models import Chunk, Document, WatchedFolder
+from app.models.models import Document, WatchedFolder
 from app.schemas.schemas import FolderSyncReport
-from app.services.chunker import chunk_document
+from app.services.ingestion import persist_parsed_document, replace_document_chunks
 from app.services.parser import SUPPORTED_EXTENSIONS, DocumentParseError, parse_bytes
 from app.services.search_engine import search_engine
 
@@ -129,30 +129,6 @@ def _discover_safe_files(folder_root: Path) -> tuple[list[Path], list[str]]:
     return discovered, errors
 
 
-def _write_chunks_for_document(db: Session, doc: Document, parsed) -> int:
-    """Chunk a ParsedDocument and attach Chunk rows to the given Document."""
-    payloads = chunk_document(
-        parsed,
-        chunk_size=settings.CHUNK_SIZE,
-        chunk_overlap=settings.CHUNK_OVERLAP,
-    )
-    for item in payloads:
-        db.add(
-            Chunk(
-                document_id=doc.id,
-                chunk_index=item.chunk_index,
-                page_number=item.page_number,
-                section_title=item.section_title,
-                content=item.content,
-                char_start=item.char_start,
-                char_end=item.char_end,
-                token_count=item.token_count,
-            )
-        )
-    doc.chunk_count = len(payloads)
-    return len(payloads)
-
-
 def sync_watched_folder(db: Session, folder: WatchedFolder) -> FolderSyncReport:
     """Perform recursive incremental sync (add/update/remove/skip) using SHA-256 content hashes."""
     folder_root = validate_folder_path(folder.folder_path)
@@ -201,30 +177,24 @@ def sync_watched_folder(db: Session, folder: WatchedFolder) -> FolderSyncReport:
             parsed = parse_bytes(raw_bytes, file_path.name)
 
             if existing is None:
-                doc = Document(
+                doc, count = persist_parsed_document(
+                    db,
+                    parsed,
                     filename=file_path.name,
                     stored_path=source_key,
-                    file_type=parsed.file_type,
                     file_size=stat.st_size,
                     content_hash=content_hash,
+                    is_sample=False,
                     watched_folder_id=folder.id,
                     source_path=source_key,
                     source_mtime=stat.st_mtime,
-                    page_count=parsed.page_count,
-                    chunk_count=0,
-                    raw_text=parsed.raw_text,
-                    is_sample=False,
                 )
-                db.add(doc)
-                db.flush()
-                count = _write_chunks_for_document(db, doc, parsed)
                 if count == 0:
                     db.delete(doc)
                     errors.append(f"{file_path.name}: 추출된 청크가 없습니다.")
                     continue
                 added += 1
             else:
-                db.query(Chunk).filter(Chunk.document_id == existing.id).delete()
                 existing.filename = file_path.name
                 existing.file_type = parsed.file_type
                 existing.file_size = stat.st_size
@@ -232,7 +202,7 @@ def sync_watched_folder(db: Session, folder: WatchedFolder) -> FolderSyncReport:
                 existing.source_mtime = stat.st_mtime
                 existing.page_count = parsed.page_count
                 existing.raw_text = parsed.raw_text
-                _write_chunks_for_document(db, existing, parsed)
+                replace_document_chunks(db, existing, parsed)
                 updated += 1
         except (DocumentParseError, OSError) as exc:
             errors.append(f"{file_path.name}: {exc}")
