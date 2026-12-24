@@ -294,3 +294,46 @@ class FeedbackStatsResponse(BaseModel):
     low_rating_count: int
     recommended_alpha: float
     default_alpha: float
+
+
+class WatchedFolderCreate(BaseModel):
+    folder_path: str = Field(..., min_length=1, max_length=1024, description="허용 루트 내부의 로컬 폴더 경로")
+    display_name: str | None = Field(default=None, max_length=255, description="선택적 표시 이름")
+
+
+class WatchedFolderRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    folder_path: str
+    display_name: str
+    last_synced_at: datetime | None = None
+    last_added: int = 0
+    last_updated: int = 0
+    last_removed: int = 0
+    file_count: int = 0
+    created_at: datetime
+
+
+class FolderSyncReport(BaseModel):
+    folder_id: int
+    folder_path: str
+    added: int = 0
+    updated: int = 0
+    removed: int = 0
+    skipped: int = 0
+    errors: list[str] = Field(default_factory=list)
+    synced_at: datetime
+
+
+class FolderListResponse(BaseModel):
+    folders: list[WatchedFolderRead]
+    allowed_roots: list[str]
+    total: int
+
+
+class FolderDeleteResponse(BaseModel):
+    deleted_id: int
+    folder_path: str
+    removed_documents: int
+    message: str
