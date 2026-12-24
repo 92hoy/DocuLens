@@ -4,8 +4,8 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from app.models.models import Chunk, Document
-from app.services.chunker import chunk_document
+from app.models.models import Document
+from app.services.ingestion import persist_parsed_document
 from app.services.parser import SUPPORTED_EXTENSIONS, parse_file
 
 logger = logging.getLogger(__name__)
@@ -17,9 +17,8 @@ def seed_sample_documents(
     chunk_size: int = 500,
     chunk_overlap: int = 100,
 ) -> int:
-    """Seed sample_docs/ into the database when no documents exist yet."""
-    existing_count = db.query(Document).count()
-    if existing_count > 0:
+    """Seed `sample_docs/` into an empty database using the shared ingestion helper."""
+    if db.query(Document).count() > 0:
         return 0
 
     if not sample_dir.exists() or not sample_dir.is_dir():
@@ -34,38 +33,19 @@ def seed_sample_documents(
         try:
             raw_bytes = file_path.read_bytes()
             parsed = parse_file(file_path)
-            chunk_payloads = chunk_document(
-                parsed, chunk_size=chunk_size, chunk_overlap=chunk_overlap
-            )
             content_hash = hashlib.sha256(raw_bytes).hexdigest()
 
-            doc = Document(
+            persist_parsed_document(
+                db,
+                parsed,
                 filename=file_path.name,
-                stored_path=str(file_path.as_posix()),
-                file_type=parsed.file_type,
+                stored_path=file_path.as_posix(),
                 file_size=len(raw_bytes),
                 content_hash=content_hash,
-                page_count=parsed.page_count,
-                chunk_count=len(chunk_payloads),
-                raw_text=parsed.raw_text,
                 is_sample=True,
+                chunk_size=chunk_size,
+                chunk_overlap=chunk_overlap,
             )
-            db.add(doc)
-            db.flush()
-
-            for item in chunk_payloads:
-                db.add(
-                    Chunk(
-                        document_id=doc.id,
-                        chunk_index=item.chunk_index,
-                        page_number=item.page_number,
-                        section_title=item.section_title,
-                        content=item.content,
-                        char_start=item.char_start,
-                        char_end=item.char_end,
-                        token_count=item.token_count,
-                    )
-                )
             seeded += 1
         except Exception as exc:
             logger.warning("Failed to seed sample document %s: %s", file_path.name, exc)
