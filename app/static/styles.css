@@ -54,12 +54,14 @@ mark {
 }
 
 /* Native dialog backdrop */
-dialog#document-modal::backdrop {
+dialog#document-modal::backdrop,
+dialog#analytics-modal::backdrop {
   background: rgba(15, 23, 42, 0.52);
   backdrop-filter: blur(4px);
 }
 
-dialog#document-modal[open] {
+dialog#document-modal[open],
+dialog#analytics-modal[open] {
   animation: modal-in 160ms ease-out;
 }
 

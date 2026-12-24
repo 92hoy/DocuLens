@@ -70,6 +70,7 @@
   function toggleTheme() {
     const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
     applyTheme(next);
+    window.DocuLensAnalytics?.refreshTheme();
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch (_) {
@@ -380,10 +381,22 @@
       nameRow.append(badge, nameBtn);
 
       const meta = document.createElement("div");
-      meta.className = "text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5 font-mono";
+      meta.className = "text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center flex-wrap gap-1.5 font-mono";
       meta.textContent = `${doc.page_count}p · ${doc.chunk_count}청크 · ${formatBytes(doc.file_size)}`;
 
       info.append(nameRow, meta);
+
+      if ((doc.file_type || "").toLowerCase() === "xlsx") {
+        const analyticsBtn = document.createElement("button");
+        analyticsBtn.type = "button";
+        analyticsBtn.className =
+          "mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60 border border-emerald-200/80 dark:border-emerald-800/70 transition-colors";
+        analyticsBtn.textContent = "📊 지표 보기";
+        analyticsBtn.addEventListener("click", () => {
+          window.DocuLensAnalytics?.open(doc.id, showToast);
+        });
+        info.appendChild(analyticsBtn);
+      }
 
       const delBtn = document.createElement("button");
       delBtn.type = "button";
@@ -753,6 +766,18 @@
       fullBtn.textContent = "원문 전체 보기";
       fullBtn.addEventListener("click", () => openDocumentModal(item.document_id));
       actionLeft.appendChild(fullBtn);
+
+      if ((item.file_type || "").toLowerCase() === "xlsx") {
+        const cardAnalyticsBtn = document.createElement("button");
+        cardAnalyticsBtn.type = "button";
+        cardAnalyticsBtn.className =
+          "text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-lg transition-colors";
+        cardAnalyticsBtn.textContent = "📊 지표 보기";
+        cardAnalyticsBtn.addEventListener("click", () => {
+          window.DocuLensAnalytics?.open(item.document_id, showToast);
+        });
+        actionLeft.appendChild(cardAnalyticsBtn);
+      }
 
       const scoreBreakdown = document.createElement("span");
       scoreBreakdown.className = "text-[11px] font-mono text-slate-400 dark:text-slate-500";

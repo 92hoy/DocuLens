@@ -16,10 +16,12 @@ from app.schemas.schemas import (
     DocumentDetail,
     DocumentListResponse,
     DocumentSummary,
+    ExcelAnalyticsResponse,
     UploadErrorItem,
     UploadResponse,
 )
 from app.services.chunker import chunk_document
+from app.services.excel_analytics import profile_xlsx_file
 from app.services.parser import SUPPORTED_EXTENSIONS, DocumentParseError, parse_bytes
 from app.services.search_engine import search_engine
 
@@ -238,3 +240,36 @@ def delete_document(document_id: int, db: Session = Depends(get_db)) -> DeleteRe
         filename=filename,
         message=f"'{filename}' 문서와 연관 청크가 삭제되었으며 인덱스가 갱신되었습니다.",
     )
+
+
+@router.get(
+    "/{document_id}/analytics",
+    response_model=ExcelAnalyticsResponse,
+    summary="엑셀(.xlsx) 자동 지표 프로파일링 및 차트 데이터 조회",
+    description="시트별 요약 KPI, 숫자 컬럼 기초 통계(합계/평균/중앙값/최소/최대), Chart.js 추천 데이터셋, 상위 20행 미리보기를 반환합니다.",
+)
+def get_document_analytics(
+    document_id: int,
+    db: Session = Depends(get_db),
+) -> ExcelAnalyticsResponse:
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if doc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"문서(ID={document_id})를 찾을 수 없습니다.",
+        )
+    if doc.file_type.lower() != "xlsx":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"엑셀(.xlsx) 문서만 지표 분석을 지원합니다 (현재 형식: {doc.file_type.upper()}).",
+        )
+    try:
+        return profile_xlsx_file(
+            file_path=Path(doc.stored_path),
+            document_id=doc.id,
+            filename=doc.filename,
+            max_rows=settings.MAX_XLSX_ROWS,
+            preview_limit=20,
+        )
+    except DocumentParseError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

@@ -215,3 +215,44 @@ class HealthResponse(BaseModel):
     status: str = "ok"
     documents: int
     chunks: int
+
+
+class NumericColumnStats(BaseModel):
+    column: str
+    count: int
+    missing: int
+    sum: float
+    mean: float
+    median: float
+    min: float
+    max: float
+
+
+class ChartDataset(BaseModel):
+    title: str
+    chart_type: str = Field(..., description="bar | line | doughnut")
+    label_column: str
+    value_column: str
+    labels: list[str]
+    values: list[float]
+
+
+class SheetAnalytics(BaseModel):
+    sheet_name: str
+    sheet_index: int
+    total_rows: int
+    total_columns: int
+    missing_cells: int
+    missing_ratio: float
+    truncated: bool = False
+    columns: list[str]
+    numeric_stats: list[NumericColumnStats]
+    charts: list[ChartDataset]
+    preview_rows: list[list[str | int | float | None]]
+
+
+class ExcelAnalyticsResponse(BaseModel):
+    document_id: int
+    filename: str
+    total_sheets: int
+    sheets: list[SheetAnalytics]
