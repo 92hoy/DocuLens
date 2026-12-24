@@ -1,0 +1,70 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from app.api import documents, search
+from app.core.config import settings
+from app.db.database import SessionLocal, init_db
+from app.services.search_engine import search_engine
+from app.services.seeder import seed_sample_documents
+
+BASE_DIR = Path(__file__).resolve().parent
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    settings.upload_path.mkdir(parents=True, exist_ok=True)
+    init_db()
+    db = SessionLocal()
+    try:
+        if settings.AUTO_SEED_SAMPLE_DOCS:
+            seed_sample_documents(
+                db=db,
+                sample_dir=settings.sample_docs_path,
+                chunk_size=settings.CHUNK_SIZE,
+                chunk_overlap=settings.CHUNK_OVERLAP,
+            )
+        search_engine.rebuild_from_db(db)
+    finally:
+        db.close()
+    yield
+
+
+app = FastAPI(
+    title=f"{settings.APP_NAME} API",
+    version=settings.APP_VERSION,
+    description=(
+        "외부 API 키 없이 100% 로컬에서 동작하는 문서(PDF·Markdown·TXT) 지식 검색 & "
+        "출처 하이라이트 엔진입니다. BM25 + TF-IDF char_wb 하이브리드 스코어링과 "
+        "XSS 안전 `<mark>` 하이라이트, 근거 기반 핵심 요약을 제공합니다."
+    ),
+    lifespan=lifespan,
+    openapi_tags=[
+        {"name": "Search", "description": "하이브리드 검색 및 근거 요약 API"},
+        {"name": "Documents", "description": "문서 업로드·조회·청크·삭제 API"},
+        {"name": "System", "description": "통계, 검색 히스토리, 헬스 체크 API"},
+    ],
+)
+
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+app.include_router(documents.router)
+app.include_router(search.router)
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def index(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "app_name": settings.APP_NAME,
+            "default_top_k": settings.DEFAULT_TOP_K,
+            "default_alpha": settings.DEFAULT_ALPHA,
+        },
+    )

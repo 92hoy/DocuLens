@@ -1,0 +1,341 @@
+from dataclasses import dataclass
+import re
+import threading
+import time
+import unicodedata
+
+import numpy as np
+from rank_bm25 import BM25Okapi
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sqlalchemy.orm import Session
+
+from app.models.models import Chunk, Document, SearchLog
+from app.schemas.schemas import SearchResponse, SearchResultItem
+from app.services.highlighter import highlight_text
+from app.services.summarizer import BaseSummarizer, ExtractiveSummarizer, HitForSummary
+
+_TOKEN_RE = re.compile(r"[0-9A-Za-z가-힣]+")
+
+
+@dataclass(slots=True)
+class IndexedChunk:
+    chunk_id: int
+    document_id: int
+    filename: str
+    file_type: str
+    page_number: int | None
+    section_title: str | None
+    chunk_index: int
+    char_start: int
+    char_end: int
+    content: str
+
+
+def tokenize_for_bm25(text: str) -> list[str]:
+    """Composite tokenizer: normalized word tokens + character 2-grams for Korean/English recall."""
+    normalized = unicodedata.normalize("NFKC", text or "").lower()
+    tokens: list[str] = []
+    for word in _TOKEN_RE.findall(normalized):
+        tokens.append(word)
+        if len(word) >= 2:
+            for i in range(len(word) - 1):
+                tokens.append(word[i : i + 2])
+    return tokens
+
+
+def _min_max_normalize(values: np.ndarray, *, treat_constant_positive_as_raw: bool = False) -> np.ndarray:
+    """Safely normalize a 1D score array into [0, 1]."""
+    if values.size == 0:
+        return values
+    v_min = float(np.min(values))
+    v_max = float(np.max(values))
+    if v_max <= 1e-12:
+        return np.zeros_like(values, dtype=np.float64)
+    if (v_max - v_min) <= 1e-12:
+        if treat_constant_positive_as_raw:
+            return np.clip(values, 0.0, 1.0)
+        return np.ones_like(values, dtype=np.float64)
+    return (values - v_min) / (v_max - v_min)
+
+
+class HybridSearchEngine:
+    """Thread-safe in-memory hybrid index combining BM25Okapi and TF-IDF char_wb cosine similarity."""
+
+    def __init__(self, summarizer: BaseSummarizer | None = None) -> None:
+        self._lock = threading.RLock()
+        self._chunks: list[IndexedChunk] = []
+        self._bm25: BM25Okapi | None = None
+        self._tfidf_vectorizer: TfidfVectorizer | None = None
+        self._tfidf_matrix = None
+        self._summarizer: BaseSummarizer = summarizer or ExtractiveSummarizer()
+
+    def set_summarizer(self, summarizer: BaseSummarizer) -> None:
+        with self._lock:
+            self._summarizer = summarizer
+
+    @property
+    def chunk_count(self) -> int:
+        with self._lock:
+            return len(self._chunks)
+
+    def rebuild_from_db(self, db: Session) -> int:
+        """Reload all chunks from the database and rebuild both BM25 and TF-IDF indexes."""
+        rows = (
+            db.query(Chunk, Document.filename, Document.file_type)
+            .join(Document, Chunk.document_id == Document.id)
+            .order_by(Chunk.document_id.asc(), Chunk.chunk_index.asc())
+            .all()
+        )
+
+        indexed: list[IndexedChunk] = [
+            IndexedChunk(
+                chunk_id=chunk.id,
+                document_id=chunk.document_id,
+                filename=filename,
+                file_type=file_type,
+                page_number=chunk.page_number,
+                section_title=chunk.section_title,
+                chunk_index=chunk.chunk_index,
+                char_start=chunk.char_start,
+                char_end=chunk.char_end,
+                content=chunk.content,
+            )
+            for chunk, filename, file_type in rows
+        ]
+
+        if not indexed:
+            with self._lock:
+                self._chunks = []
+                self._bm25 = None
+                self._tfidf_vectorizer = None
+                self._tfidf_matrix = None
+            return 0
+
+        corpus_texts = [
+            f"{item.section_title or ''} {item.filename} {item.content}".strip()
+            for item in indexed
+        ]
+        tokenized_corpus = [tokenize_for_bm25(text) or ["_empty"] for text in corpus_texts]
+        bm25 = BM25Okapi(tokenized_corpus)
+
+        vectorizer = TfidfVectorizer(
+            analyzer="char_wb",
+            ngram_range=(2, 4),
+            sublinear_tf=True,
+            lowercase=True,
+        )
+        tfidf_matrix = vectorizer.fit_transform(corpus_texts)
+
+        with self._lock:
+            self._chunks = indexed
+            self._bm25 = bm25
+            self._tfidf_vectorizer = vectorizer
+            self._tfidf_matrix = tfidf_matrix
+
+        return len(indexed)
+
+    def _fetch_adjacent_context(
+        self, db: Session, document_id: int, chunk_index: int
+    ) -> tuple[str | None, str | None]:
+        neighbors = (
+            db.query(Chunk.chunk_index, Chunk.content)
+            .filter(
+                Chunk.document_id == document_id,
+                Chunk.chunk_index.in_([chunk_index - 1, chunk_index + 1]),
+            )
+            .all()
+        )
+        prev_ctx = None
+        next_ctx = None
+        for idx, content in neighbors:
+            if idx == chunk_index - 1:
+                prev_ctx = content
+            elif idx == chunk_index + 1:
+                next_ctx = content
+        return prev_ctx, next_ctx
+
+    def search(
+        self,
+        db: Session,
+        query: str,
+        top_k: int = 5,
+        document_ids: list[int] | None = None,
+        alpha: float = 0.55,
+        log_search: bool = True,
+    ) -> SearchResponse:
+        """Run hybrid search, fuse normalized scores, highlight matches, and summarize."""
+        started = time.perf_counter()
+        cleaned_query = query.strip()
+
+        with self._lock:
+            chunks = list(self._chunks)
+            bm25 = self._bm25
+            vectorizer = self._tfidf_vectorizer
+            tfidf_matrix = self._tfidf_matrix
+            summarizer = self._summarizer
+
+        if not cleaned_query or not chunks or bm25 is None or vectorizer is None or tfidf_matrix is None:
+            latency_ms = round((time.perf_counter() - started) * 1000, 2)
+            summary = summarizer.summarize(cleaned_query, [])
+            if log_search and cleaned_query:
+                self._record_log(db, cleaned_query, top_k, alpha, 0, latency_ms)
+            return SearchResponse(
+                query=cleaned_query,
+                total_hits=0,
+                latency_ms=latency_ms,
+                alpha=alpha,
+                top_k=top_k,
+                summary=summary,
+                results=[],
+            )
+
+        if document_ids is not None:
+            allowed_ids = set(document_ids)
+            candidate_indices = [
+                i for i, item in enumerate(chunks) if item.document_id in allowed_ids
+            ]
+        else:
+            candidate_indices = list(range(len(chunks)))
+
+        if not candidate_indices:
+            latency_ms = round((time.perf_counter() - started) * 1000, 2)
+            summary = summarizer.summarize(cleaned_query, [])
+            if log_search:
+                self._record_log(db, cleaned_query, top_k, alpha, 0, latency_ms)
+            return SearchResponse(
+                query=cleaned_query,
+                total_hits=0,
+                latency_ms=latency_ms,
+                alpha=alpha,
+                top_k=top_k,
+                summary=summary,
+                results=[],
+            )
+
+        query_tokens = tokenize_for_bm25(cleaned_query)
+        raw_bm25_all = np.asarray(bm25.get_scores(query_tokens), dtype=np.float64)
+        raw_bm25_all = np.maximum(raw_bm25_all, 0.0)
+
+        q_vec = vectorizer.transform([cleaned_query])
+        raw_tfidf_all = (tfidf_matrix @ q_vec.T).toarray().ravel().astype(np.float64)
+        raw_tfidf_all = np.maximum(raw_tfidf_all, 0.0)
+
+        cand_arr = np.asarray(candidate_indices, dtype=np.int64)
+        cand_bm25 = raw_bm25_all[cand_arr]
+        cand_tfidf = raw_tfidf_all[cand_arr]
+
+        norm_bm25 = _min_max_normalize(cand_bm25, treat_constant_positive_as_raw=False)
+        norm_tfidf = _min_max_normalize(cand_tfidf, treat_constant_positive_as_raw=True)
+        combined = alpha * norm_bm25 + (1.0 - alpha) * norm_tfidf
+
+        from app.services.highlighter import extract_highlight_terms
+
+        q_word_tokens = set(extract_highlight_terms(cleaned_query)) or {
+            t for t in _TOKEN_RE.findall(unicodedata.normalize("NFKC", cleaned_query).lower()) if len(t) >= 2
+        }
+
+        scored_candidates: list[tuple[float, float, float, float, float, int]] = []
+        for local_pos, global_idx in enumerate(candidate_indices):
+            r_bm25 = float(cand_bm25[local_pos])
+            r_tfidf = float(cand_tfidf[local_pos])
+            chunk_lower = (
+                f"{chunks[global_idx].section_title or ''} "
+                f"{chunks[global_idx].filename} "
+                f"{chunks[global_idx].content}"
+            ).lower()
+            has_exact_word = any(wt in chunk_lower for wt in q_word_tokens)
+            if not has_exact_word and r_tfidf < 0.09:
+                continue
+            if r_bm25 <= 0.0 and r_tfidf < 0.04:
+                continue
+            scored_candidates.append(
+                (
+                    float(combined[local_pos]),
+                    r_tfidf,
+                    r_bm25,
+                    float(norm_bm25[local_pos]),
+                    float(norm_tfidf[local_pos]),
+                    global_idx,
+                )
+            )
+
+        scored_candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+        top_items = scored_candidates[:top_k]
+
+        results: list[SearchResultItem] = []
+        summary_hits: list[HitForSummary] = []
+
+        for rank, (comb_score, _, _, n_bm25, n_tfidf, global_idx) in enumerate(top_items, start=1):
+            c = chunks[global_idx]
+            prev_ctx, next_ctx = self._fetch_adjacent_context(db, c.document_id, c.chunk_index)
+            score_rounded = round(comb_score, 4)
+
+            results.append(
+                SearchResultItem(
+                    rank=rank,
+                    chunk_id=c.chunk_id,
+                    document_id=c.document_id,
+                    filename=c.filename,
+                    file_type=c.file_type,
+                    page_number=c.page_number,
+                    section_title=c.section_title,
+                    chunk_index=c.chunk_index,
+                    char_start=c.char_start,
+                    char_end=c.char_end,
+                    score=score_rounded,
+                    score_percent=round(score_rounded * 100, 1),
+                    bm25_score=round(n_bm25, 4),
+                    tfidf_score=round(n_tfidf, 4),
+                    content=c.content,
+                    highlighted_html=highlight_text(c.content, cleaned_query),
+                    prev_context=prev_ctx,
+                    next_context=next_ctx,
+                )
+            )
+            summary_hits.append(
+                HitForSummary(
+                    rank=rank,
+                    filename=c.filename,
+                    section_title=c.section_title,
+                    content=c.content,
+                    score=score_rounded,
+                )
+            )
+
+        summary = summarizer.summarize(cleaned_query, summary_hits)
+        latency_ms = round((time.perf_counter() - started) * 1000, 2)
+
+        if log_search:
+            self._record_log(db, cleaned_query, top_k, alpha, len(results), latency_ms)
+
+        return SearchResponse(
+            query=cleaned_query,
+            total_hits=len(results),
+            latency_ms=latency_ms,
+            alpha=alpha,
+            top_k=top_k,
+            summary=summary,
+            results=results,
+        )
+
+    def _record_log(
+        self,
+        db: Session,
+        query: str,
+        top_k: int,
+        alpha: float,
+        result_count: int,
+        latency_ms: float,
+    ) -> None:
+        log = SearchLog(
+            query=query[:500],
+            top_k=top_k,
+            alpha=alpha,
+            result_count=result_count,
+            latency_ms=latency_ms,
+        )
+        db.add(log)
+        db.commit()
+
+
+search_engine = HybridSearchEngine()

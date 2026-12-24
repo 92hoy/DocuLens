@@ -1,0 +1,97 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Length 1388 >>
+stream
+BT /F2 16 Tf 54 750 Td (Platform SLA Handbook & Operational Targets) Tj ET
+BT /F1 10 Tf 54 725 Td (Document Version: 2.1 | Audience: Platform & API Engineering) Tj ET
+BT /F2 13 Tf 54 701 Td (1. Service Level Agreement \(SLA\) Targets) Tj ET
+BT /F1 10 Tf 54 679 Td (DocuLens Platform commits to strict availability and latency targets for all) Tj ET
+BT /F1 10 Tf 54 663 Td (production API endpoints serving internal knowledge search workflows.) Tj ET
+BT /F1 10 Tf 54 647 Td (- Monthly Uptime SLA: 99.95% availability \(max 21.6 minutes downtime/month\).) Tj ET
+BT /F1 10 Tf 54 631 Td (- Search Latency Target \(p50\): Under 40 ms for local corpora up to 10,000 chunks.) Tj ET
+BT /F1 10 Tf 54 615 Td (- Search Latency Target \(p95\): Under 180 ms including summary generation.) Tj ET
+BT /F1 10 Tf 54 599 Td (- Document Upload & Indexing: Under 3 seconds per 1 MB PDF or Markdown file.) Tj ET
+BT /F1 10 Tf 54 583 Td (- Backup Recovery Point Objective \(RPO\): 15 minutes for SQLite metadata snapshots.) Tj ET
+BT /F1 10 Tf 54 567 Td (- Recovery Time Objective \(RTO\): 30 minutes for full service restoration.) Tj ET
+BT /F2 12 Tf 54 543 Td (Error Budget Policy) Tj ET
+BT /F1 10 Tf 54 522 Td (If more than 50 percent of the monthly error budget is consumed in a single week,) Tj ET
+BT /F1 10 Tf 54 506 Td (non-urgent feature deployments are frozen until reliability tasks are completed.) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 1328 >>
+stream
+BT /F2 16 Tf 54 750 Td (2. API Rate Limits & Traffic Protection) Tj ET
+BT /F1 10 Tf 54 725 Td (Consistent rate limiting prevents cascading failures and protects search latency.) Tj ET
+BT /F2 13 Tf 54 701 Td (Tiered Quota Limits) Tj ET
+BT /F1 10 Tf 54 679 Td (- Standard Internal Client: 120 requests per minute per API consumer.) Tj ET
+BT /F1 10 Tf 54 663 Td (- Search Endpoint \(POST /api/search\): 60 requests per minute, burst up to 15.) Tj ET
+BT /F1 10 Tf 54 647 Td (- Upload Endpoint \(POST /api/documents/upload\): 15 requests per minute, max 15 MB.) Tj ET
+BT /F1 10 Tf 54 631 Td (- Stats & Health Endpoints: 300 requests per minute for monitoring probes.) Tj ET
+BT /F2 12 Tf 54 607 Td (Throttling Response Headers) Tj ET
+BT /F1 10 Tf 54 586 Td (When a client exceeds its quota, the gateway returns HTTP 429 Too Many Requests) Tj ET
+BT /F1 10 Tf 54 570 Td (along with Retry-After, X-RateLimit-Limit, and X-RateLimit-Remaining headers.) Tj ET
+BT /F1 10 Tf 54 554 Td (Clients should implement exponential backoff with jitter starting at 500 ms.) Tj ET
+BT /F2 12 Tf 54 530 Td (Circuit Breaker Thresholds) Tj ET
+BT /F1 10 Tf 54 509 Td (Downstream optional LLM summarizers time out after 3.0 seconds and fall back) Tj ET
+BT /F1 10 Tf 54 493 Td (automatically to the local ExtractiveSummarizer so search never fails hard.) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 1267 >>
+stream
+BT /F2 16 Tf 54 750 Td (3. Zero-Downtime Rollback & Observability) Tj ET
+BT /F1 10 Tf 54 725 Td (Safe deployments require fast rollback paths and actionable telemetry.) Tj ET
+BT /F2 13 Tf 54 701 Td (Zero-Downtime Rollback Procedure) Tj ET
+BT /F1 10 Tf 54 679 Td (1. Verify regression via /api/health and error-rate spike alerts \(> 1.0% 5xx\).) Tj ET
+BT /F1 10 Tf 54 663 Td (2. Route 100% of ingress traffic back to the previous immutable container tag.) Tj ET
+BT /F1 10 Tf 54 647 Td (3. Rebuild in-memory BM25 and TF-IDF indexes from the persistent database store.) Tj ET
+BT /F1 10 Tf 54 631 Td (4. Validate Korean and English golden queries return HTTP 200 with <mark> highlights.) Tj ET
+BT /F1 10 Tf 54 615 Td (5. Publish rollback confirmation and schedule a blameless postmortem within 48 hours.) Tj ET
+BT /F2 12 Tf 54 591 Td (Core Observability Metrics) Tj ET
+BT /F1 10 Tf 54 570 Td (- http_requests_total partitioned by endpoint, method, and status code.) Tj ET
+BT /F1 10 Tf 54 554 Td (- doculens_search_latency_ms histogram \(p50, p95, p99\).) Tj ET
+BT /F1 10 Tf 54 538 Td (- doculens_indexed_chunks_total gauge updated on every upload and delete.) Tj ET
+BT /F1 10 Tf 54 522 Td (- Structured JSON logs exclude raw document contents and personal secrets.) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 9 0 R >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000134 00000 n 
+0000000204 00000 n 
+0000000279 00000 n 
+0000001719 00000 n 
+0000001855 00000 n 
+0000003235 00000 n 
+0000003371 00000 n 
+0000004690 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+4827
+%%EOF

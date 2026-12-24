@@ -1,0 +1,163 @@
+:root {
+  color-scheme: light;
+  --highlight-bg: #fef08a;
+  --highlight-fg: #713f12;
+  --highlight-ring: rgba(234, 179, 8, 0.45);
+  --pulse-ring: rgba(79, 70, 229, 0.45);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --highlight-bg: #854d0e;
+  --highlight-fg: #fef08a;
+  --highlight-ring: rgba(250, 204, 21, 0.35);
+  --pulse-ring: rgba(129, 140, 248, 0.55);
+}
+
+mark {
+  background-color: var(--highlight-bg);
+  color: var(--highlight-fg);
+  padding: 0.06em 0.28em;
+  border-radius: 0.3rem;
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--highlight-ring);
+}
+
+/* Native popover styling & fallback compatibility */
+#settings-popover {
+  margin: 0;
+  inset: auto;
+  position: fixed;
+  z-index: 40;
+}
+
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+#settings-popover:is(:popover-open, .\:popover-open) {
+  display: block;
+  animation: popover-in 140ms ease-out;
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Native dialog backdrop */
+dialog#document-modal::backdrop {
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+}
+
+dialog#document-modal[open] {
+  animation: modal-in 160ms ease-out;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Smooth focus pulse when jumping from summary [N] citation */
+.card-focus-pulse {
+  animation: card-focus-pulse 1.5s ease-out;
+}
+
+@keyframes card-focus-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--pulse-ring);
+    border-color: #4f46e5;
+  }
+  40% {
+    box-shadow: 0 0 0 6px var(--pulse-ring);
+    border-color: #4f46e5;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* Dropzone active state */
+.dropzone-active {
+  border-color: #4f46e5 !important;
+  background-color: rgba(238, 242, 255, 0.85) !important;
+}
+
+.dark .dropzone-active {
+  border-color: #818cf8 !important;
+  background-color: rgba(49, 46, 129, 0.35) !important;
+}
+
+/* File type badges */
+.badge-base {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  padding: 0.28rem 0.42rem;
+  border-radius: 0.375rem;
+  text-transform: uppercase;
+}
+
+.badge-pdf {
+  background-color: #fee2e2;
+  color: #b91c1c;
+}
+.dark .badge-pdf {
+  background-color: rgba(127, 29, 29, 0.55);
+  color: #fca5a5;
+}
+
+.badge-md {
+  background-color: #e0e7ff;
+  color: #4338ca;
+}
+.dark .badge-md {
+  background-color: rgba(49, 46, 129, 0.6);
+  color: #a5b4fc;
+}
+
+.badge-txt {
+  background-color: #f1f5f9;
+  color: #334155;
+}
+.dark .badge-txt {
+  background-color: rgba(51, 65, 85, 0.7);
+  color: #cbd5e1;
+}
+
+/* Subtle custom scrollbars */
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.7);
+}
