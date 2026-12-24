@@ -151,6 +151,7 @@
   function badgeClassForType(fileType) {
     const ft = (fileType || "").toLowerCase();
     if (ft === "pdf") return "badge-base badge-pdf";
+    if (ft === "docx") return "badge-base badge-docx";
     if (ft === "md") return "badge-base badge-md";
     return "badge-base badge-txt";
   }

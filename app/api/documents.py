@@ -61,10 +61,11 @@ async def upload_documents(
         ext = Path(display_name).suffix.lower()
 
         if ext not in SUPPORTED_EXTENSIONS:
+            allowed = ", ".join(sorted(e.lstrip(".").upper() for e in SUPPORTED_EXTENSIONS))
             errors.append(
                 UploadErrorItem(
                     filename=display_name,
-                    reason=f"지원하지 않는 확장자입니다 ({ext or '없음'}). PDF, MD, TXT만 허용됩니다.",
+                    reason=f"지원하지 않는 확장자입니다 ({ext or '없음'}). {allowed}만 허용됩니다.",
                 )
             )
             continue
