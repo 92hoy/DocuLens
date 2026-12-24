@@ -7,6 +7,7 @@
     documents: [],
     selectedDocIds: new Set(),
     allDocsSelected: true,
+    selectedFileType: "all",
     lastQuery: "",
     modalRawText: "",
   };
@@ -152,6 +153,7 @@
     const ft = (fileType || "").toLowerCase();
     if (ft === "pdf") return "badge-base badge-pdf";
     if (ft === "docx") return "badge-base badge-docx";
+    if (ft === "xlsx") return "badge-base badge-xlsx";
     if (ft === "md") return "badge-base badge-md";
     return "badge-base badge-txt";
   }
@@ -534,6 +536,11 @@
       return;
     }
 
+    const fileTypes =
+      state.selectedFileType && state.selectedFileType !== "all"
+        ? [state.selectedFileType]
+        : null;
+
     setSearchView("loading");
 
     try {
@@ -545,6 +552,7 @@
           top_k: topK,
           alpha,
           document_ids: documentIds,
+          file_types: fileTypes,
         }),
       });
       const data = await res.json();
@@ -765,6 +773,19 @@
     els.searchForm.addEventListener("submit", (e) => {
       e.preventDefault();
       runSearch();
+    });
+
+    document.querySelectorAll(".ext-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const ext = btn.getAttribute("data-ext") || "all";
+        state.selectedFileType = ext;
+        document.querySelectorAll(".ext-chip").forEach((el) => {
+          el.classList.toggle("ext-chip-active", el.getAttribute("data-ext") === ext);
+        });
+        if (state.lastQuery) {
+          runSearch(state.lastQuery);
+        }
+      });
     });
 
     document.querySelectorAll(".sample-chip").forEach((btn) => {

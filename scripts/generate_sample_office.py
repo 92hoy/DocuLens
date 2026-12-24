@@ -64,8 +64,38 @@ def generate_sample_docx(output_path: Path) -> None:
     doc.save(str(output_path))
 
 
+def generate_sample_xlsx(output_path: Path) -> None:
+    from openpyxl import Workbook
+
+    wb = Workbook()
+
+    ws1 = wb.active
+    ws1.title = "월별_서비스_지표"
+    ws1.append(["월", "매출액(만원)", "트래픽(만건)", "전환율(%)", "장애건수"])
+    ws1.append(["2026-07", 14200, 310, 3.2, 2])
+    ws1.append(["2026-08", 15800, 348, 3.4, 1])
+    ws1.append(["2026-09", 16900, 372, 3.6, 1])
+    ws1.append(["2026-10", 18450, 415, 3.9, 0])
+    ws1.append(["2026-11", 20100, 462, 4.1, 1])
+    ws1.append(["2026-12", 23400, 520, 4.4, 0])
+
+    ws2 = wb.create_sheet(title="부서별_운영비")
+    ws2.append(["부서명", "인건비(만원)", "클라우드비용(만원)", "보안도구(만원)", "총예산(만원)"])
+    ws2.append(["플랫폼엔지니어링", 4200, 1850, 320, 6370])
+    ws2.append(["AI검색팀", 3800, 1420, 210, 5430])
+    ws2.append(["데이터인프라팀", 3100, 2100, 290, 5490])
+    ws2.append(["보안운영팀", 2600, 480, 640, 3720])
+    ws2.append(["프로덕트디자인팀", 2200, 220, 110, 2530])
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(str(output_path))
+
+
 if __name__ == "__main__":
     sample_dir = Path(__file__).resolve().parent.parent / "sample_docs"
     docx_target = sample_dir / "product_release_spec.docx"
+    xlsx_target = sample_dir / "q4_service_metrics.xlsx"
     generate_sample_docx(docx_target)
+    generate_sample_xlsx(xlsx_target)
     print(f"Generated {docx_target} ({docx_target.stat().st_size} bytes)")
+    print(f"Generated {xlsx_target} ({xlsx_target.stat().st_size} bytes)")

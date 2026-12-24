@@ -137,6 +137,26 @@ dialog#document-modal[open] {
   color: #93c5fd;
 }
 
+.badge-xlsx {
+  background-color: #d1fae5;
+  color: #047857;
+}
+.dark .badge-xlsx {
+  background-color: rgba(6, 78, 59, 0.65);
+  color: #6ee7b7;
+}
+
+.ext-chip-active {
+  background-color: #4f46e5 !important;
+  color: #ffffff !important;
+  border-color: #4f46e5 !important;
+}
+.dark .ext-chip-active {
+  background-color: #6366f1 !important;
+  color: #ffffff !important;
+  border-color: #6366f1 !important;
+}
+
 .badge-md {
   background-color: #e0e7ff;
   color: #4338ca;
