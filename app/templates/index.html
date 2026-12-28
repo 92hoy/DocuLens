@@ -199,8 +199,8 @@
 
         <div class="pt-3 mt-3 border-t border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
           <span class="inline-flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-            100% 로컬 엔진
+            <span id="sidebar-engine-dot" class="w-2 h-2 rounded-full engine-dot-ok"></span>
+            <span id="sidebar-engine-status">100% 로컬 엔진</span>
           </span>
           <a
             href="/docs"
@@ -469,6 +469,7 @@
 
         <!-- Loading Skeleton -->
         <section id="loading-skeleton" class="hidden space-y-4" aria-live="polite" aria-busy="true">
+          <p id="loading-status-text" class="loading-status-text">문서를 검색하고 근거를 정리하는 중...</p>
           <div class="rounded-2xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] p-5 animate-pulse">
             <div class="h-4 w-32 bg-slate-200 dark:bg-slate-700 rounded mb-3"></div>
             <div class="h-3.5 w-full bg-slate-200 dark:bg-slate-700 rounded mb-2"></div>
@@ -537,8 +538,8 @@
                 </span>
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white">근거 기반 핵심 요약</h3>
               </div>
-              <span id="summary-engine-badge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-100/80 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">
-                자동 핵심 요약
+              <span id="summary-engine-badge" class="summary-engine-badge summary-badge-extractive">
+                추출 요약
               </span>
             </div>
             <div id="summary-content" class="space-y-2 text-sm leading-relaxed text-slate-800 dark:text-slate-200"></div>

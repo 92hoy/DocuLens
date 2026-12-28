@@ -220,6 +220,11 @@ class HealthResponse(BaseModel):
     status: str = "ok"
     documents: int
     chunks: int
+    summary_engine: str = Field(default="extractive-hybrid-v1", description="현재 활성화된 요약 엔진")
+    llm_provider: str = Field(default="extractive", description="요약 제공자 (extractive | ollama)")
+    ollama_status: str = Field(
+        default="disabled", description="Ollama 연결 상태 (ok | unreachable | disabled)"
+    )
 
 
 class NumericColumnStats(BaseModel):

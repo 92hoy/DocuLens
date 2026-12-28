@@ -288,3 +288,68 @@ dialog#analytics-modal[open] {
   display: block;
   animation: popover-in 120ms ease-out;
 }
+
+/* Summary engine badges (compiled independently of Tailwind CDN) */
+.summary-engine-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0.3rem 0.58rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.summary-badge-extractive {
+  background-color: #e0e7ff;
+  color: #4338ca;
+  border-color: #c7d2fe;
+}
+.dark .summary-badge-extractive {
+  background-color: rgba(49, 46, 129, 0.55);
+  color: #c7d2fe;
+  border-color: rgba(99, 102, 241, 0.45);
+}
+
+.summary-badge-ollama {
+  background-color: #d1fae5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+.dark .summary-badge-ollama {
+  background-color: rgba(6, 78, 59, 0.6);
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.summary-badge-fallback {
+  background-color: #fef3c7;
+  color: #b45309;
+  border-color: #fde68a;
+}
+.dark .summary-badge-fallback {
+  background-color: rgba(120, 53, 15, 0.55);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.engine-dot-ok {
+  background-color: #10b981;
+}
+.engine-dot-warn {
+  background-color: #f59e0b;
+}
+
+.loading-status-text {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #64748b;
+  margin-bottom: 0.5rem;
+}
+.dark .loading-status-text {
+  color: #94a3b8;
+}
+

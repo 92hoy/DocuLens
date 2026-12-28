@@ -62,6 +62,9 @@
     toastContainer: document.getElementById("toast-container"),
     quickstartBanner: document.getElementById("quickstart-banner"),
     quickstartDismiss: document.getElementById("quickstart-dismiss"),
+    sidebarEngineDot: document.getElementById("sidebar-engine-dot"),
+    sidebarEngineStatus: document.getElementById("sidebar-engine-status"),
+    loadingStatusText: document.getElementById("loading-status-text"),
   };
 
   const QUICKSTART_KEY = "doculens-quickstart-dismissed";
@@ -633,12 +636,39 @@
     card.classList.add("card-focus-pulse");
   }
 
+  function formatEngineBadge(engineName) {
+    const raw = String(engineName || "").trim();
+    if (raw.startsWith("ollama:")) {
+      const model = raw.slice("ollama:".length) || "local";
+      return {
+        label: `로컬 LLM · ${model}`,
+        cls: "summary-engine-badge summary-badge-ollama",
+        title: `로컬 Ollama(${model}) 근거 검증 요약이 적용되었습니다.`,
+      };
+    }
+    if (raw.startsWith("extractive-fallback(")) {
+      return {
+        label: "추출 요약 · 자동 폴백",
+        cls: "summary-engine-badge summary-badge-fallback",
+        title: `로컬 LLM 응답 검증/연결 실패로 추출 요약으로 자동 전환했습니다 (${raw}).`,
+      };
+    }
+    return {
+      label: "추출 요약",
+      cls: "summary-engine-badge summary-badge-extractive",
+      title: "검색된 문서 조각에서 핵심 문장을 추출해 요약했습니다.",
+    };
+  }
+
   function renderSearchResults(data) {
     const wordPct = Math.round(data.alpha * 100);
     const ctxPct = 100 - wordPct;
     els.resultsMeta.textContent = `검색 결과 ${data.total_hits}건 · ${data.latency_ms.toFixed(1)}ms`;
     els.resultsParams.textContent = `단어 ${wordPct}% · 문맥 ${ctxPct}% · 최대 ${data.top_k}개`;
-    els.summaryEngineBadge.textContent = "자동 핵심 요약";
+    const badgeInfo = formatEngineBadge(data.summary?.engine);
+    els.summaryEngineBadge.textContent = badgeInfo.label;
+    els.summaryEngineBadge.className = badgeInfo.cls;
+    els.summaryEngineBadge.title = badgeInfo.title;
 
     // Render grounded summary sentences with clickable [N] citations.
     const summaryFrag = document.createDocumentFragment();
@@ -1061,8 +1091,45 @@
     }
   }
 
+  async function loadHealth() {
+    try {
+      const res = await fetch("/api/health");
+      if (!res.ok) return;
+      const health = await res.json();
+      if (health.llm_provider === "ollama") {
+        const model = String(health.summary_engine || "").replace(/^ollama:/, "") || "Ollama";
+        const isOk = health.ollama_status === "ok";
+        if (els.sidebarEngineDot) {
+          els.sidebarEngineDot.className = `w-2 h-2 rounded-full ${isOk ? "engine-dot-ok" : "engine-dot-warn"}`;
+        }
+        if (els.sidebarEngineStatus) {
+          els.sidebarEngineStatus.textContent = isOk
+            ? `로컬 LLM · ${model}`
+            : "Ollama 연결 대기 (자동 폴백)";
+          els.sidebarEngineStatus.title = isOk
+            ? `로컬 Ollama(${model}) 연결됨`
+            : "Ollama에 연결할 수 없어 추출 요약으로 자동 전환됩니다.";
+        }
+        if (els.loadingStatusText) {
+          els.loadingStatusText.textContent = isOk
+            ? `문서를 검색하고 로컬 LLM(${model})으로 근거를 검증하는 중...`
+            : "문서를 검색하고 근거를 정리하는 중...";
+        }
+      } else {
+        if (els.sidebarEngineDot) {
+          els.sidebarEngineDot.className = "w-2 h-2 rounded-full engine-dot-ok";
+        }
+        if (els.sidebarEngineStatus) {
+          els.sidebarEngineStatus.textContent = "100% 로컬 엔진 · 추출 요약";
+        }
+      }
+    } catch (_) {
+      // Non-blocking health check refresh.
+    }
+  }
+
   window.DocuLensApp = {
-    refresh: () => Promise.all([loadDocuments(), loadStats()]),
+    refresh: () => Promise.all([loadDocuments(), loadStats(), loadHealth()]),
     showToast,
   };
 
@@ -1073,4 +1140,5 @@
   loadDocuments();
   loadStats();
   loadFeedbackStats();
+  loadHealth();
 })();

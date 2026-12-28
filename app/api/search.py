@@ -100,6 +100,24 @@ def get_stats(db: Session = Depends(get_db)) -> StatsResponse:
     summary="서비스 헬스 체크",
 )
 def health_check(db: Session = Depends(get_db)) -> HealthResponse:
+    from app.services.ollama_summarizer import OllamaSummarizer
+
     doc_count = db.query(func.count(Document.id)).scalar() or 0
     chunk_count = db.query(func.count(Chunk.id)).scalar() or 0
-    return HealthResponse(status="ok", documents=doc_count, chunks=chunk_count)
+    active_summarizer = search_engine.summarizer
+
+    if isinstance(active_summarizer, OllamaSummarizer):
+        llm_provider = "ollama"
+        ollama_status = active_summarizer.check_health()
+    else:
+        llm_provider = "extractive"
+        ollama_status = "disabled"
+
+    return HealthResponse(
+        status="ok",
+        documents=doc_count,
+        chunks=chunk_count,
+        summary_engine=active_summarizer.engine_name,
+        llm_provider=llm_provider,
+        ollama_status=ollama_status,
+    )
