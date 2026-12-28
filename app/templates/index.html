@@ -36,39 +36,21 @@
       <!-- Brand Header -->
       <div class="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-9 h-9 rounded-xl bg-indigo-600 dark:bg-indigo-500 text-white flex items-center justify-center shadow-sm shadow-indigo-600/20 shrink-0">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-              <path d="M8.5 11h5" />
-              <path d="M11 8.5v5" />
-            </svg>
-          </div>
+          <img
+            src="/static/images/brand-mark.png"
+            alt="{{ app_name }} 로고"
+            class="brand-mark-img shrink-0"
+          />
           <div class="min-w-0">
             <h1 class="text-base font-bold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
               {{ app_name }}
             </h1>
             <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
-              Local Hybrid Knowledge Portal
+              On-Premise Knowledge &amp; RAG
             </p>
           </div>
         </div>
-
-        <button
-          id="theme-toggle"
-          type="button"
-          class="p-2 rounded-lg border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          aria-label="다크 모드 전환"
-          title="테마 전환 (라이트/다크)"
-        >
-          <svg id="icon-moon" class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-          </svg>
-          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-15.66 6.34-1.41 1.41m15.56-15.56-1.41 1.41" />
-          </svg>
-        </button>
+        <span class="sidebar-version-pill">v2.0</span>
       </div>
 
       <!-- Mini Stats Badges -->
@@ -216,7 +198,51 @@
 
     <!-- Main Search Workspace -->
     <main class="flex-1 min-w-0 flex flex-col">
+      <!-- Sticky Top Navigation Bar -->
+      <header id="app-topbar" class="app-topbar">
+        <nav class="topbar-nav" aria-label="주요 메뉴">
+          <button id="nav-search" type="button" class="topbar-nav-btn is-active" data-view="search" aria-current="page">
+            지식 검색
+          </button>
+          <button id="nav-settings" type="button" class="topbar-nav-btn" data-view="settings">
+            엔진 &amp; 설정
+          </button>
+          <a href="/docs" target="_blank" rel="noopener noreferrer" class="topbar-nav-btn">
+            API 문서 ↗
+          </a>
+        </nav>
+
+        <div class="topbar-actions">
+          <button
+            id="topbar-engine-pill"
+            type="button"
+            class="topbar-engine-pill"
+            title="클릭하여 요약 엔진 및 시스템 설정 열기"
+          >
+            <span id="topbar-engine-dot" class="w-2 h-2 rounded-full engine-dot-ok"></span>
+            <span id="topbar-engine-label">추출 요약 엔진</span>
+          </button>
+
+          <button
+            id="theme-toggle"
+            type="button"
+            class="p-2 rounded-lg border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            aria-label="다크 모드 전환"
+            title="테마 전환 (라이트/다크)"
+          >
+            <svg id="icon-moon" class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <svg id="icon-sun" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-15.66 6.34-1.41 1.41m15.56-15.56-1.41 1.41" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
       <div class="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 flex-1 flex flex-col">
+        <div id="view-search">
         <!-- Dismissible Quick-Start Guide Banner -->
         <div
           id="quickstart-banner"
@@ -485,22 +511,27 @@
         <!-- Initial Welcome State -->
         <section
           id="welcome-state"
-          class="rounded-2xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] p-8 sm:p-10 text-center"
+          class="rounded-2xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] p-6 sm:p-8 text-center"
         >
-          <div class="w-12 h-12 mx-auto mb-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="8" y1="13" x2="16" y2="13" />
-              <line x1="8" y1="17" x2="13" y2="17" />
-            </svg>
+          <div class="welcome-hero-wrap">
+            <img
+              src="/static/images/welcome-hero.png"
+              alt="DocuLens 로컬 문서 지식 검색 및 근거 검증 RAG 일러스트"
+              class="welcome-hero-img"
+            />
           </div>
-          <h3 class="text-base font-semibold text-slate-900 dark:text-white">
+          <h3 class="text-lg font-bold text-slate-900 dark:text-white">
             지식 베이스가 검색 준비 완료되었습니다
           </h3>
-          <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5 max-w-md mx-auto">
-            상단 검색창에 질문하거나 추천 질문 칩을 클릭해 출처 번호가 달린 핵심 요약과 하이라이트된 원문 청크를 확인하세요.
+          <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5 max-w-lg mx-auto leading-relaxed">
+            PDF·워드·엑셀·마크다운·TXT 문서에 대해 질문하면 인라인 출처 번호(<code>[1]</code>)가 검증된 핵심 요약과 형광펜 하이라이트 원문을 즉시 찾아드립니다.
           </p>
+          <div class="welcome-cap-strip">
+            <span class="welcome-cap-pill">📄 5종 문서 통합 검색</span>
+            <span class="welcome-cap-pill">🛡️ 근거 검증 · 자동 폴백 RAG</span>
+            <span class="welcome-cap-pill">📊 엑셀 자동 차트 분석</span>
+            <span class="welcome-cap-pill">🔒 외부 전송 0건</span>
+          </div>
         </section>
 
         <!-- Empty Search Result State -->
@@ -529,7 +560,7 @@
             <div id="results-params" class="font-mono"></div>
           </div>
 
-          <!-- Extractive Summary Card -->
+          <!-- Summary Card -->
           <article class="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/70 bg-gradient-to-br from-indigo-50/80 via-white to-white dark:from-indigo-950/40 dark:via-[#111827] dark:to-[#111827] p-5 shadow-sm">
             <div class="flex items-center justify-between gap-2 mb-3">
               <div class="flex items-center gap-2">
@@ -553,7 +584,159 @@
             <div id="source-cards" class="space-y-3"></div>
           </div>
         </section>
+        </div>
+
+        <!-- Dedicated Settings & Engine View -->
+        <section id="view-settings" class="hidden space-y-5" aria-label="엔진 및 시스템 설정">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold text-slate-900 dark:text-white">엔진 &amp; 시스템 설정</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                요약 엔진(추출 요약 ↔ 로컬 LLM · Ollama)을 서버 재시작 없이 전환하고, 보안 가드레일과 학습 현황을 확인합니다.
+              </p>
+            </div>
+            <button
+              id="settings-back-search"
+              type="button"
+              class="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#1E293B] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-400 transition-colors"
+            >
+              ← 지식 검색으로 돌아가기
+            </button>
+          </div>
+
+          <!-- Card 1: Summarizer Provider Switcher -->
+          <form id="settings-summarizer-form" class="settings-card space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 class="settings-card-title">요약 엔진 설정 (Extractive ↔ Ollama RAG)</h3>
+                <p class="settings-card-desc">
+                  Ollama가 꺼져 있거나 인용 근거 검증에 실패하면 자동으로 <strong>추출 요약</strong>으로 폴백되어 서비스가 끊기지 않습니다.
+                </p>
+              </div>
+              <span id="settings-ollama-status" class="summary-engine-badge summary-badge-extractive">
+                추출 요약 활성
+              </span>
+            </div>
+
+            <div class="settings-grid cols-2">
+              <button id="provider-card-extractive" type="button" class="settings-provider-card is-selected" data-provider="extractive">
+                <span class="text-sm font-bold text-slate-900 dark:text-white">⚡ 추출 요약 (기본 권장)</span>
+                <span class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  별도 모델 설치 없이 CPU에서 10ms 내로 핵심 문장과 <code>[N]</code> 출처를 즉시 반환합니다.
+                </span>
+              </button>
+              <button id="provider-card-ollama" type="button" class="settings-provider-card" data-provider="ollama">
+                <span class="text-sm font-bold text-slate-900 dark:text-white">🤖 로컬 LLM · Ollama RAG</span>
+                <span class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  <code>qwen2.5:3b</code> 등 로컬 모델로 자연스러운 한국어 요약과 엄격한 JSON 근거 검증을 수행합니다.
+                </span>
+              </button>
+            </div>
+
+            <div id="settings-ollama-fields" class="hidden space-y-3 pt-2 border-t border-[#E2E8F0] dark:border-[#334155]">
+              <div class="settings-grid cols-2">
+                <div>
+                  <label for="settings-ollama-model" class="settings-label">Ollama 모델명</label>
+                  <input id="settings-ollama-model" type="text" class="settings-input" value="qwen2.5:3b" placeholder="qwen2.5:3b" />
+                </div>
+                <div>
+                  <label for="settings-ollama-timeout" class="settings-label">응답 제한 시간 (초)</label>
+                  <input id="settings-ollama-timeout" type="number" min="1" max="120" step="1" class="settings-input" value="30" />
+                </div>
+              </div>
+              <div>
+                <label for="settings-ollama-url" class="settings-label">Ollama 서버 주소 (SSRF 보호: 로컬/허용 호스트 전용)</label>
+                <input id="settings-ollama-url" type="url" class="settings-input" value="http://localhost:11434" placeholder="http://localhost:11434" />
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                현재 화면의 전환은 실행 중 메모리에 적용됩니다. 영구 적용은 <code>.env</code>의 <code>LLM_PROVIDER=ollama</code>를 수정하세요.
+              </p>
+              <button
+                id="settings-save-summarizer"
+                type="submit"
+                class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white text-xs font-semibold transition-colors"
+              >
+                설정 적용 및 연결 테스트
+              </button>
+            </div>
+          </form>
+
+          <div class="settings-grid cols-2">
+            <!-- Card 2: Search & Feedback Stats -->
+            <div class="settings-card">
+              <h3 class="settings-card-title mb-2">검색 · 피드백 학습 현황</h3>
+              <div class="settings-kv-row">
+                <span class="text-slate-500 dark:text-slate-400">등록된 문서</span>
+                <strong id="settings-stat-docs" class="font-mono text-slate-900 dark:text-white">-</strong>
+              </div>
+              <div class="settings-kv-row">
+                <span class="text-slate-500 dark:text-slate-400">검색 가능 문서 조각</span>
+                <strong id="settings-stat-chunks" class="font-mono text-indigo-600 dark:text-indigo-400">-</strong>
+              </div>
+              <div class="settings-kv-row">
+                <span class="text-slate-500 dark:text-slate-400">누적 검색 횟수</span>
+                <strong id="settings-stat-searches" class="font-mono text-slate-900 dark:text-white">-</strong>
+              </div>
+              <div class="settings-kv-row">
+                <span class="text-slate-500 dark:text-slate-400">누적 별점 피드백</span>
+                <strong id="settings-stat-feedback" class="font-mono text-slate-900 dark:text-white">-</strong>
+              </div>
+              <div class="settings-kv-row">
+                <span class="text-slate-500 dark:text-slate-400">학습된 단어 비중 (alpha)</span>
+                <strong id="settings-stat-alpha" class="font-mono text-indigo-600 dark:text-indigo-400">-</strong>
+              </div>
+            </div>
+
+            <!-- Card 3: Security & Guardrails -->
+            <div class="settings-card">
+              <h3 class="settings-card-title mb-2">로컬 보안 &amp; 파싱 가드레일</h3>
+              <div class="flex flex-wrap gap-1.5 mb-3">
+                <span class="security-pill">✓ 외부 전송 0건</span>
+                <span class="security-pill">✓ 오프라인 로컬 번들</span>
+                <span class="security-pill">✓ Cross-Site 쓰기 차단</span>
+                <span class="security-pill">✓ XSS 이중 이스케이프</span>
+              </div>
+              <div class="settings-kv-row">
+                <span class="text-slate-500 dark:text-slate-400">안전 허용 폴더</span>
+                <code id="settings-allowed-roots" class="text-xs font-mono text-slate-700 dark:text-slate-300">-</code>
+              </div>
+              <div class="settings-kv-row">
+                <span class="text-slate-500 dark:text-slate-400">파일 · 엑셀 상한</span>
+                <code id="settings-limits-text" class="text-xs font-mono text-slate-700 dark:text-slate-300">-</code>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 4: Local Ollama Quick Setup & Benchmark -->
+          <div class="settings-card space-y-2.5">
+            <h3 class="settings-card-title">로컬 Ollama 설치 및 성능 비교 벤치마크</h3>
+            <p class="settings-card-desc">
+              로컬 PC에 Ollama를 설치하고 아래 명령어를 실행하면 한국어 소형 모델(<code>qwen2.5:3b</code>)을 바로 연동하고 10문항 평가 표를 생성할 수 있습니다.
+            </p>
+            <pre class="settings-code-block">ollama pull qwen2.5:3b
+.venv/bin/python scripts/eval_summarizers.py --provider both --model qwen2.5:3b --write-md docs/EVAL.md</pre>
+          </div>
+        </section>
       </div>
+
+      <!-- Enterprise Footer -->
+      <footer id="app-footer" class="app-footer">
+        <div class="app-footer-inner">
+          <div class="flex items-center gap-2">
+            <span class="font-semibold text-slate-700 dark:text-slate-200">{{ app_name }}</span>
+            <span>· 100% On-Premise Local Knowledge &amp; Grounded RAG Portal</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <button id="footer-nav-search" type="button" class="app-footer-link">지식 검색</button>
+            <button id="footer-nav-settings" type="button" class="app-footer-link">엔진 &amp; 설정</button>
+            <a href="/docs" target="_blank" rel="noopener noreferrer" class="app-footer-link">Swagger API ↗</a>
+            <span class="font-mono text-[11px] opacity-80">단축키: / · Cmd/Ctrl+K</span>
+          </div>
+        </div>
+      </footer>
     </main>
   </div>
 

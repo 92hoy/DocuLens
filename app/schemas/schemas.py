@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -225,6 +226,33 @@ class HealthResponse(BaseModel):
     ollama_status: str = Field(
         default="disabled", description="Ollama 연결 상태 (ok | unreachable | disabled)"
     )
+
+
+class RuntimeSettingsResponse(BaseModel):
+    app_name: str
+    app_version: str
+    llm_provider: str
+    summary_engine: str
+    ollama_base_url: str
+    ollama_model: str
+    ollama_timeout_seconds: float
+    ollama_status: str
+    llm_max_hits: int
+    llm_max_context_chars: int
+    default_top_k: int
+    default_alpha: float
+    chunk_size: int
+    chunk_overlap: int
+    max_file_size_mb: int
+    max_xlsx_rows: int
+    allowed_scan_roots: list[str]
+
+
+class SummarizerConfigUpdate(BaseModel):
+    provider: Literal["extractive", "ollama"]
+    ollama_base_url: str | None = Field(default=None, max_length=255)
+    ollama_model: str | None = Field(default=None, min_length=1, max_length=120)
+    timeout_seconds: float | None = Field(default=None, ge=1.0, le=120.0)
 
 
 class NumericColumnStats(BaseModel):

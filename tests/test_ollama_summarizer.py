@@ -355,3 +355,55 @@ def test_health_endpoint_reports_extractive_and_ollama_states(isolated_env):
         assert body_down["ollama_status"] == "unreachable"
     finally:
         search_engine.set_summarizer(original)
+
+
+def test_runtime_settings_api_and_ssrf_guard(isolated_env):
+    client = isolated_env["client"]
+    original = search_engine.summarizer
+
+    try:
+        search_engine.set_summarizer(ExtractiveSummarizer())
+        res = client.get("/api/settings")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["llm_provider"] == "extractive"
+        assert data["summary_engine"] == "extractive-hybrid-v1"
+        assert data["ollama_status"] == "disabled"
+        assert isinstance(data["allowed_scan_roots"], list)
+
+        # SSRF protection: reject external arbitrary hosts
+        bad = client.post(
+            "/api/settings/summarizer",
+            json={
+                "provider": "ollama",
+                "ollama_base_url": "http://169.254.169.254:11434",
+                "ollama_model": "qwen2.5:3b",
+            },
+        )
+        assert bad.status_code == 400
+
+        # Switch to localhost Ollama (unreachable in CI, handled gracefully)
+        sw = client.post(
+            "/api/settings/summarizer",
+            json={
+                "provider": "ollama",
+                "ollama_base_url": "http://127.0.0.1:11434",
+                "ollama_model": "qwen2.5:3b",
+                "timeout_seconds": 15,
+            },
+        )
+        assert sw.status_code == 200
+        sw_data = sw.json()
+        assert sw_data["llm_provider"] == "ollama"
+        assert sw_data["summary_engine"] == "ollama:qwen2.5:3b"
+        assert sw_data["ollama_timeout_seconds"] == 15.0
+        assert sw_data["ollama_status"] in {"ok", "unreachable"}
+
+        # Switch cleanly back to extractive
+        back = client.post("/api/settings/summarizer", json={"provider": "extractive"})
+        assert back.status_code == 200
+        assert back.json()["llm_provider"] == "extractive"
+        assert back.json()["ollama_status"] == "disabled"
+    finally:
+        search_engine.set_summarizer(original)
+

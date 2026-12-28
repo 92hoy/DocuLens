@@ -65,6 +65,32 @@
     sidebarEngineDot: document.getElementById("sidebar-engine-dot"),
     sidebarEngineStatus: document.getElementById("sidebar-engine-status"),
     loadingStatusText: document.getElementById("loading-status-text"),
+    navSearch: document.getElementById("nav-search"),
+    navSettings: document.getElementById("nav-settings"),
+    topbarEnginePill: document.getElementById("topbar-engine-pill"),
+    topbarEngineDot: document.getElementById("topbar-engine-dot"),
+    topbarEngineLabel: document.getElementById("topbar-engine-label"),
+    viewSearch: document.getElementById("view-search"),
+    viewSettings: document.getElementById("view-settings"),
+    settingsForm: document.getElementById("settings-summarizer-form"),
+    providerCardExtractive: document.getElementById("provider-card-extractive"),
+    providerCardOllama: document.getElementById("provider-card-ollama"),
+    settingsOllamaFields: document.getElementById("settings-ollama-fields"),
+    settingsOllamaUrl: document.getElementById("settings-ollama-url"),
+    settingsOllamaModel: document.getElementById("settings-ollama-model"),
+    settingsOllamaTimeout: document.getElementById("settings-ollama-timeout"),
+    settingsSaveBtn: document.getElementById("settings-save-summarizer"),
+    settingsStatusBadge: document.getElementById("settings-ollama-status"),
+    settingsStatDocs: document.getElementById("settings-stat-docs"),
+    settingsStatChunks: document.getElementById("settings-stat-chunks"),
+    settingsStatSearches: document.getElementById("settings-stat-searches"),
+    settingsStatFeedback: document.getElementById("settings-stat-feedback"),
+    settingsStatAlpha: document.getElementById("settings-stat-alpha"),
+    settingsAllowedRoots: document.getElementById("settings-allowed-roots"),
+    settingsLimitsText: document.getElementById("settings-limits-text"),
+    footerNavSearch: document.getElementById("footer-nav-search"),
+    footerNavSettings: document.getElementById("footer-nav-settings"),
+    settingsBackSearch: document.getElementById("settings-back-search"),
   };
 
   const QUICKSTART_KEY = "doculens-quickstart-dismissed";
@@ -1091,45 +1117,200 @@
     }
   }
 
+  let selectedSettingsProvider = "extractive";
+
+  function applyProviderSelectionUI(provider) {
+    selectedSettingsProvider = provider === "ollama" ? "ollama" : "extractive";
+    if (els.providerCardExtractive) {
+      els.providerCardExtractive.classList.toggle("is-selected", selectedSettingsProvider === "extractive");
+    }
+    if (els.providerCardOllama) {
+      els.providerCardOllama.classList.toggle("is-selected", selectedSettingsProvider === "ollama");
+    }
+    if (els.settingsOllamaFields) {
+      els.settingsOllamaFields.classList.toggle("hidden", selectedSettingsProvider !== "ollama");
+    }
+  }
+
+  function updateEngineIndicators(health) {
+    const isOllama = health.llm_provider === "ollama";
+    const model = String(health.summary_engine || "").replace(/^ollama:/, "") || "Ollama";
+    const isOk = !isOllama || health.ollama_status === "ok";
+
+    if (els.sidebarEngineDot) {
+      els.sidebarEngineDot.className = `w-2 h-2 rounded-full ${isOk ? "engine-dot-ok" : "engine-dot-warn"}`;
+    }
+    if (els.sidebarEngineStatus) {
+      els.sidebarEngineStatus.textContent = isOllama
+        ? (isOk ? `로컬 LLM · ${model}` : "Ollama 연결 대기 (자동 폴백)")
+        : "100% 로컬 엔진 · 추출 요약";
+      els.sidebarEngineStatus.title = isOllama
+        ? (isOk ? `로컬 Ollama(${model}) 연결됨` : "Ollama에 연결할 수 없어 추출 요약으로 자동 전환됩니다.")
+        : "외부 API 없이 로컬에서 핵심 문장을 추출해 요약합니다.";
+    }
+    if (els.topbarEngineDot) {
+      els.topbarEngineDot.className = `w-2 h-2 rounded-full ${isOk ? "engine-dot-ok" : "engine-dot-warn"}`;
+    }
+    if (els.topbarEnginePill) {
+      els.topbarEnginePill.className = isOllama
+        ? `topbar-engine-pill ${isOk ? "is-ollama" : "is-warn"}`
+        : "topbar-engine-pill";
+    }
+    if (els.topbarEngineLabel) {
+      els.topbarEngineLabel.textContent = isOllama
+        ? (isOk ? `로컬 LLM · ${model}` : `Ollama 대기 (${model})`)
+        : "추출 요약 엔진";
+    }
+    if (els.settingsStatusBadge) {
+      if (!isOllama) {
+        els.settingsStatusBadge.className = "summary-engine-badge summary-badge-extractive";
+        els.settingsStatusBadge.textContent = "추출 요약 활성";
+      } else if (isOk) {
+        els.settingsStatusBadge.className = "summary-engine-badge summary-badge-ollama";
+        els.settingsStatusBadge.textContent = `Ollama 연결됨 · ${model}`;
+      } else {
+        els.settingsStatusBadge.className = "summary-engine-badge summary-badge-fallback";
+        els.settingsStatusBadge.textContent = `연결 실패 · 자동 폴백 대기`;
+      }
+    }
+    if (els.loadingStatusText) {
+      els.loadingStatusText.textContent =
+        isOllama && isOk
+          ? `문서를 검색하고 로컬 LLM(${model})으로 근거를 검증하는 중...`
+          : "문서를 검색하고 근거를 정리하는 중...";
+    }
+  }
+
   async function loadHealth() {
     try {
       const res = await fetch("/api/health");
       if (!res.ok) return;
       const health = await res.json();
-      if (health.llm_provider === "ollama") {
-        const model = String(health.summary_engine || "").replace(/^ollama:/, "") || "Ollama";
-        const isOk = health.ollama_status === "ok";
-        if (els.sidebarEngineDot) {
-          els.sidebarEngineDot.className = `w-2 h-2 rounded-full ${isOk ? "engine-dot-ok" : "engine-dot-warn"}`;
-        }
-        if (els.sidebarEngineStatus) {
-          els.sidebarEngineStatus.textContent = isOk
-            ? `로컬 LLM · ${model}`
-            : "Ollama 연결 대기 (자동 폴백)";
-          els.sidebarEngineStatus.title = isOk
-            ? `로컬 Ollama(${model}) 연결됨`
-            : "Ollama에 연결할 수 없어 추출 요약으로 자동 전환됩니다.";
-        }
-        if (els.loadingStatusText) {
-          els.loadingStatusText.textContent = isOk
-            ? `문서를 검색하고 로컬 LLM(${model})으로 근거를 검증하는 중...`
-            : "문서를 검색하고 근거를 정리하는 중...";
-        }
-      } else {
-        if (els.sidebarEngineDot) {
-          els.sidebarEngineDot.className = "w-2 h-2 rounded-full engine-dot-ok";
-        }
-        if (els.sidebarEngineStatus) {
-          els.sidebarEngineStatus.textContent = "100% 로컬 엔진 · 추출 요약";
-        }
-      }
+      updateEngineIndicators(health);
     } catch (_) {
       // Non-blocking health check refresh.
     }
   }
 
+  async function loadSettingsView() {
+    try {
+      const [cfgRes, statsRes, fbRes] = await Promise.all([
+        fetch("/api/settings"),
+        fetch("/api/stats"),
+        fetch("/api/feedback/stats"),
+      ]);
+      if (cfgRes.ok) {
+        const cfg = await cfgRes.json();
+        applyProviderSelectionUI(cfg.llm_provider);
+        if (els.settingsOllamaUrl) els.settingsOllamaUrl.value = cfg.ollama_base_url || "http://localhost:11434";
+        if (els.settingsOllamaModel) els.settingsOllamaModel.value = cfg.ollama_model || "qwen2.5:3b";
+        if (els.settingsOllamaTimeout) els.settingsOllamaTimeout.value = String(cfg.ollama_timeout_seconds || 30);
+        if (els.settingsAllowedRoots) {
+          els.settingsAllowedRoots.textContent = (cfg.allowed_scan_roots || []).join(", ") || "-";
+        }
+        if (els.settingsLimitsText) {
+          els.settingsLimitsText.textContent = `${cfg.max_file_size_mb}MB · 엑셀 ${cfg.max_xlsx_rows}행`;
+        }
+        updateEngineIndicators(cfg);
+      }
+      if (statsRes.ok) {
+        const stats = await statsRes.json();
+        if (els.settingsStatDocs) els.settingsStatDocs.textContent = `${stats.total_documents}건`;
+        if (els.settingsStatChunks) els.settingsStatChunks.textContent = `${stats.total_chunks}개`;
+        if (els.settingsStatSearches) els.settingsStatSearches.textContent = `${stats.total_searches}회`;
+      }
+      if (fbRes.ok) {
+        const fb = await fbRes.json();
+        if (els.settingsStatFeedback) {
+          els.settingsStatFeedback.textContent = fb.total_feedbacks
+            ? `${fb.total_feedbacks}건 (평균 ${fb.average_rating.toFixed(1)}★)`
+            : "0건";
+        }
+        if (els.settingsStatAlpha) {
+          els.settingsStatAlpha.textContent = `${Math.round(Number(fb.recommended_alpha ?? 0.55) * 100)}%`;
+        }
+      }
+    } catch (_) {
+      showToast("설정 정보를 불러오지 못했습니다.", "error");
+    }
+  }
+
+  function switchView(target) {
+    const showSettings = target === "settings";
+    if (els.viewSearch) els.viewSearch.classList.toggle("hidden", showSettings);
+    if (els.viewSettings) els.viewSettings.classList.toggle("hidden", !showSettings);
+
+    if (els.navSearch) {
+      els.navSearch.classList.toggle("is-active", !showSettings);
+      if (!showSettings) els.navSearch.setAttribute("aria-current", "page");
+      else els.navSearch.removeAttribute("aria-current");
+    }
+    if (els.navSettings) {
+      els.navSettings.classList.toggle("is-active", showSettings);
+      if (showSettings) els.navSettings.setAttribute("aria-current", "page");
+      else els.navSettings.removeAttribute("aria-current");
+    }
+    if (showSettings) {
+      loadSettingsView();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  function bindNavigationAndSettings() {
+    els.navSearch?.addEventListener("click", () => switchView("search"));
+    els.navSettings?.addEventListener("click", () => switchView("settings"));
+    els.topbarEnginePill?.addEventListener("click", () => switchView("settings"));
+    els.footerNavSearch?.addEventListener("click", () => switchView("search"));
+    els.footerNavSettings?.addEventListener("click", () => switchView("settings"));
+    els.settingsBackSearch?.addEventListener("click", () => switchView("search"));
+
+    els.providerCardExtractive?.addEventListener("click", () => applyProviderSelectionUI("extractive"));
+    els.providerCardOllama?.addEventListener("click", () => applyProviderSelectionUI("ollama"));
+
+    els.settingsForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (els.settingsSaveBtn) els.settingsSaveBtn.disabled = true;
+      try {
+        const body =
+          selectedSettingsProvider === "ollama"
+            ? {
+                provider: "ollama",
+                ollama_base_url: els.settingsOllamaUrl?.value.trim() || "http://localhost:11434",
+                ollama_model: els.settingsOllamaModel?.value.trim() || "qwen2.5:3b",
+                timeout_seconds: Number(els.settingsOllamaTimeout?.value || 30),
+              }
+            : { provider: "extractive" };
+
+        const res = await fetch("/api/settings/summarizer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "설정 적용에 실패했습니다.");
+        updateEngineIndicators(data);
+
+        if (data.llm_provider === "ollama") {
+          showToast(
+            data.ollama_status === "ok"
+              ? `로컬 LLM(${data.ollama_model}) 연결 성공 및 적용 완료!`
+              : `Ollama(${data.ollama_model}) 연결 실패 — 검색 시 추출 요약으로 자동 폴백됩니다.`,
+            data.ollama_status === "ok" ? "success" : "info"
+          );
+        } else {
+          showToast("추출 요약 엔진으로 전환되었습니다.", "success");
+        }
+      } catch (err) {
+        showToast(err.message || "설정 저장 중 오류가 발생했습니다.", "error");
+      } finally {
+        if (els.settingsSaveBtn) els.settingsSaveBtn.disabled = false;
+      }
+    });
+  }
+
   window.DocuLensApp = {
     refresh: () => Promise.all([loadDocuments(), loadStats(), loadHealth()]),
+    switchView,
     showToast,
   };
 
@@ -1137,6 +1318,7 @@
   updateSettingsLabels();
   setupPopoverCompatibility();
   bindEvents();
+  bindNavigationAndSettings();
   loadDocuments();
   loadStats();
   loadFeedbackStats();
