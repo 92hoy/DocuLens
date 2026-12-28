@@ -57,72 +57,100 @@ async def upload_documents(
     settings.upload_path.mkdir(parents=True, exist_ok=True)
     uploaded: list[DocumentSummary] = []
     errors: list[UploadErrorItem] = []
+    duplicates = 0
 
-    for upload in files:
-        display_name = Path(upload.filename or "unnamed").name
-        ext = Path(display_name).suffix.lower()
+    try:
+        for upload in files:
+            display_name = Path(upload.filename or "unnamed").name
+            ext = Path(display_name).suffix.lower()
 
-        if ext not in SUPPORTED_EXTENSIONS:
-            allowed = ", ".join(sorted(e.lstrip(".").upper() for e in SUPPORTED_EXTENSIONS))
-            errors.append(
-                UploadErrorItem(
-                    filename=display_name,
-                    reason=f"지원하지 않는 확장자입니다 ({ext or '없음'}). {allowed}만 허용됩니다.",
+            if ext not in SUPPORTED_EXTENSIONS:
+                allowed = ", ".join(sorted(e.lstrip(".").upper() for e in SUPPORTED_EXTENSIONS))
+                errors.append(
+                    UploadErrorItem(
+                        filename=display_name,
+                        reason=f"지원하지 않는 확장자입니다 ({ext or '없음'}). {allowed}만 허용됩니다.",
+                    )
                 )
-            )
-            continue
+                continue
 
-        content = await upload.read()
-        if not content:
-            errors.append(UploadErrorItem(filename=display_name, reason="빈 파일입니다."))
-            continue
+            content = await upload.read()
+            if not content:
+                errors.append(UploadErrorItem(filename=display_name, reason="빈 파일입니다."))
+                continue
 
-        if len(content) > settings.max_upload_bytes:
-            errors.append(
-                UploadErrorItem(
-                    filename=display_name,
-                    reason=f"파일 크기가 제한({settings.MAX_UPLOAD_SIZE_MB}MB)을 초과했습니다.",
+            if len(content) > settings.max_upload_bytes:
+                errors.append(
+                    UploadErrorItem(
+                        filename=display_name,
+                        reason=f"파일 크기가 제한({settings.MAX_UPLOAD_SIZE_MB}MB)을 초과했습니다.",
+                    )
                 )
+                continue
+
+            # Folder-synced copies are ignored here: they disappear when the folder is disconnected.
+            content_hash = hashlib.sha256(content).hexdigest()
+            duplicate = (
+                db.query(Document.filename)
+                .filter(
+                    Document.content_hash == content_hash,
+                    Document.watched_folder_id.is_(None),
+                )
+                .first()
             )
-            continue
+            if duplicate is not None:
+                duplicates += 1
+                errors.append(
+                    UploadErrorItem(
+                        filename=display_name,
+                        reason=f"이미 등록된 문서와 내용이 같습니다 ({duplicate.filename}).",
+                    )
+                )
+                continue
 
-        try:
-            parsed = parse_bytes(content, display_name)
-        except DocumentParseError as exc:
-            errors.append(UploadErrorItem(filename=display_name, reason=str(exc)))
-            continue
+            try:
+                parsed = parse_bytes(content, display_name)
+            except DocumentParseError as exc:
+                errors.append(UploadErrorItem(filename=display_name, reason=str(exc)))
+                continue
 
-        safe_name = _sanitize_filename(display_name)
-        stored_name = f"{uuid.uuid4().hex}_{safe_name}"
-        dest_path = settings.upload_path / stored_name
-        dest_path.write_bytes(content)
+            safe_name = _sanitize_filename(display_name)
+            stored_name = f"{uuid.uuid4().hex}_{safe_name}"
+            dest_path = settings.upload_path / stored_name
+            dest_path.write_bytes(content)
 
-        doc, chunk_count = persist_parsed_document(
-            db,
-            parsed,
-            filename=display_name,
-            stored_path=dest_path.as_posix(),
-            file_size=len(content),
-            content_hash=hashlib.sha256(content).hexdigest(),
-            is_sample=False,
-        )
-        if chunk_count == 0:
-            db.rollback()
-            dest_path.unlink(missing_ok=True)
-            errors.append(
-                UploadErrorItem(filename=display_name, reason="추출된 청크가 없습니다.")
+            doc, chunk_count = persist_parsed_document(
+                db,
+                parsed,
+                filename=display_name,
+                stored_path=dest_path.as_posix(),
+                file_size=len(content),
+                content_hash=content_hash,
+                is_sample=False,
             )
-            continue
+            if chunk_count == 0:
+                db.rollback()
+                dest_path.unlink(missing_ok=True)
+                errors.append(
+                    UploadErrorItem(filename=display_name, reason="추출된 청크가 없습니다.")
+                )
+                continue
 
-        db.commit()
-        db.refresh(doc)
-        uploaded.append(DocumentSummary.model_validate(doc))
+            db.commit()
+            db.refresh(doc)
+            uploaded.append(DocumentSummary.model_validate(doc))
+    finally:
+        # Files committed before an unexpected failure must still become searchable.
+        if uploaded:
+            search_engine.rebuild_from_db(db)
 
-    if uploaded:
-        search_engine.rebuild_from_db(db)
-    elif errors:
+    if errors and not uploaded:
         detail_msg = "; ".join(f"{item.filename}: {item.reason}" for item in errors)
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail_msg)
+        only_duplicates = duplicates == len(errors)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT if only_duplicates else status.HTTP_400_BAD_REQUEST,
+            detail=detail_msg,
+        )
 
     return UploadResponse(
         uploaded=uploaded,

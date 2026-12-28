@@ -157,7 +157,7 @@ class SearchResultItem(BaseModel):
     char_start: int
     char_end: int
     score: float = Field(..., description="결합 하이브리드 점수 (0~1)")
-    score_percent: float = Field(..., description="결합 점수 백분율 (0~100)")
+    score_percent: float = Field(..., description="검색어 포함 정도를 반영한 일치율 (0~100)")
     bm25_score: float = Field(..., description="정규화된 BM25 점수 (0~1)")
     tfidf_score: float = Field(..., description="정규화된 TF-IDF 코사인 점수 (0~1)")
     feedback_boost: float = Field(default=0.0, description="피드백 리랭킹 보정치 (-0.25~+0.25)")

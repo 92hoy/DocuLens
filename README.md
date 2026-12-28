@@ -5,7 +5,7 @@
 [![CI](https://github.com/92hoy/DocuLens/actions/workflows/ci.yml/badge.svg)](https://github.com/92hoy/DocuLens/actions/workflows/ci.yml)
 [![Python 3.12](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Pytest](https://img.shields.io/badge/Tests-33%20passed-10B981?logo=pytest&logoColor=white)](https://docs.pytest.org/)
+[![Pytest](https://img.shields.io/badge/Tests-49%20passed-10B981?logo=pytest&logoColor=white)](https://docs.pytest.org/)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -148,9 +148,9 @@ pytest -v
 
 | 포맷 | 파서 | 핵심 동작 |
 | :---: | :--- | :--- |
-| `PDF` | `PdfParser` | `pypdf` 페이지별 추출 (`page_number` 보존, 오류 페이지 격리) |
+| `PDF` | `PdfParser` | `pypdf` 페이지별 추출 (`page_number` 보존, 오류 페이지 격리, 암호 PDF는 안내 후 제외) |
 | `DOCX` | `DocxParser` | XML 본문 순서대로 `Heading 1~3` 및 표(`컬럼: 값`) 교차 추출 |
-| `XLSX` | `XlsxParser` | `data_only=True`, 시트명→`section_title`, `MAX_XLSX_ROWS` 상한 |
+| `XLSX` | `XlsxParser` | `data_only=True`, 시트명→`section_title`, 제목줄 아래 표 머리글 자동 탐지, `MAX_XLSX_ROWS` 상한 |
 | `MD` | `MarkdownParser` | `#`~`###` 2단계 브레드크럼 섹션 추출 |
 | `TXT` | `TxtParser` | UTF-8 / CP949 / EUC-KR 자동 디코딩 |
 
@@ -163,6 +163,7 @@ pytest -v
 | `MAX_XLSX_ROWS` | `5000` | 엑셀 시트당 파싱·프로파일링 최대 행 수 |
 | `ALLOWED_SCAN_ROOTS` | `./sample_docs,./data` | 로컬 폴더 동기화를 허용할 루트 디렉터리(쉼표 구분) |
 | `MAX_SCAN_FILES` | `200` | 단일 폴더 동기화 최대 스캔 파일 수 |
+| `ALLOWED_ORIGINS` | (비어 있음) | 쓰기 요청을 추가로 허용할 출처(쉼표 구분). `Host`를 바꾸는 프록시 뒤에서만 필요 |
 | `DEFAULT_TOP_K` / `DEFAULT_ALPHA` | `5` / `0.55` | 기본 반환 문서 조각 수 및 단어↔문맥 가중치 |
 | `AUTO_SEED_SAMPLE_DOCS` | `true` | 빈 DB 최초 기동 시 샘플 문서 6종 자동 시딩 |
 
@@ -210,11 +211,12 @@ DocuLens/
 │   │   ├── folder_sync.py      # 보안 검증 + 재귀 SHA-256 증분 동기화
 │   │   ├── highlighter.py      # XSS 안전 <mark> 하이라이터
 │   │   └── summarizer.py       # BaseSummarizer ABC & 로컬 핵심 요약기
-│   ├── static/                 # app.js, analytics.js, folders.js, tooltips.js, styles.css
-│   └── templates/index.html    # Tailwind CDN 웹 포털
+│   ├── static/                 # app.js, analytics.js, folders.js, tooltips.js, styles.css, vendor/(로컬 번들)
+│   └── templates/index.html    # 웹 포털 (외부 CDN 없음)
+├── frontend/                   # Tailwind 빌드 설정 (빌드 방법: app/static/vendor/README.md)
 ├── sample_docs/                # 샘플 문서 6종 (MD 3, PDF 1, DOCX 1, XLSX 1)
 ├── docs/images/                # README 스크린샷 및 아키텍처 다이어그램
-├── tests/                      # pytest 자동 테스트 (33개)
+├── tests/                      # pytest 자동 테스트 (49개)
 ├── Dockerfile
 ├── ARCHITECTURE.md
 └── LICENSE

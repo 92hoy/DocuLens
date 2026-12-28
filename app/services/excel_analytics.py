@@ -15,9 +15,34 @@ from app.schemas.schemas import (
     SheetAnalytics,
 )
 from app.services.parsers.base import DocumentParseError
+from app.services.parsers.xlsx_table import split_table
 
 _TEMPORAL_HEADER_RE = re.compile(r"(월|일|년|분기|날짜|기간|date|month|year|day|quarter|week|time)", re.IGNORECASE)
 _TEMPORAL_VALUE_RE = re.compile(r"^\d{4}[-/.]\d{1,2}([-/.]\d{1,2})?$|^Q[1-4]|^\d{1,2}월$")
+
+# Whole-number columns that label rows rather than measure something.
+_IDENTIFIER_HEADER_RE = re.compile(
+    r"(사번|학번|순번|연번|번호|코드|연락처|전화)$|^(no|id|code)\.?$|[\s_-](no|id|code)\.?$",
+    re.IGNORECASE,
+)
+_CALENDAR_HEADERS: tuple[tuple[re.Pattern[str], int, int], ...] = (
+    (re.compile(r"^(회계\s*)?(연도|년도|년|fiscal year|year)$", re.IGNORECASE), 1900, 2200),
+    (re.compile(r"^(분기|quarter)$", re.IGNORECASE), 1, 4),
+    (re.compile(r"^(월|month)$", re.IGNORECASE), 1, 12),
+    (re.compile(r"^(일|day)$", re.IGNORECASE), 1, 31),
+)
+
+
+def _is_calendar_column(header: str, numbers: list[float]) -> bool:
+    """Detect year/quarter/month/day columns, which are labels even though they hold numbers."""
+    return any(
+        pattern.search(header) and all(n.is_integer() and low <= n <= high for n in numbers)
+        for pattern, low, high in _CALENDAR_HEADERS
+    )
+
+
+def _is_identifier_column(header: str, numbers: list[float]) -> bool:
+    return bool(_IDENTIFIER_HEADER_RE.search(header)) and all(n.is_integer() for n in numbers)
 
 
 def _is_number(value: Any) -> bool:
@@ -55,15 +80,17 @@ def _build_charts(
     columns: list[str],
     data_rows: list[list[Any]],
     numeric_col_indices: list[int],
+    identifier_col_indices: list[int],
 ) -> list[ChartDataset]:
     """Automatically pair a label column with numeric metrics into up to 2 chart datasets."""
     if not data_rows or not numeric_col_indices:
         return []
 
-    numeric_set = set(numeric_col_indices)
+    # Prefer names and dates as labels; fall back to identifiers such as employee numbers.
+    label_candidates = [i for i in range(len(columns)) if i not in set(numeric_col_indices)]
     label_idx = next(
-        (i for i in range(len(columns)) if i not in numeric_set),
-        0,
+        (i for i in label_candidates if i not in set(identifier_col_indices)),
+        label_candidates[0] if label_candidates else 0,
     )
     label_name = columns[label_idx]
     raw_labels = [_format_label(row[label_idx]) or f"행 {idx + 1}" for idx, row in enumerate(data_rows)]
@@ -162,22 +189,20 @@ def profile_xlsx_file(
     sheets_out: list[SheetAnalytics] = []
     try:
         for sheet_idx, sheet in enumerate(wb.worksheets, start=1):
-            headers: list[str] | None = None
             data_rows: list[list[Any]] = []
             truncated = False
 
-            for row in sheet.iter_rows(values_only=True):
-                if not any(cell is not None and str(cell).strip() != "" for cell in row):
-                    continue
-                if headers is None:
-                    last_idx = max(
-                        i for i, cell in enumerate(row) if cell is not None and str(cell).strip() != ""
-                    )
-                    headers = [
-                        (_format_label(row[i]) or f"열{i + 1}") for i in range(last_idx + 1)
-                    ]
-                    continue
+            _, header_row, table_rows = split_table(sheet.iter_rows(values_only=True))
+            if header_row is None:
+                continue
+            last_idx = max(
+                i for i, cell in enumerate(header_row) if cell is not None and str(cell).strip() != ""
+            )
+            headers = [
+                (_format_label(header_row[i]) or f"열{i + 1}") for i in range(last_idx + 1)
+            ]
 
+            for row in table_rows:
                 if len(data_rows) >= max_rows:
                     truncated = True
                     break
@@ -185,15 +210,13 @@ def profile_xlsx_file(
                 normalized_row = [row[i] if i < len(row) else None for i in range(len(headers))]
                 data_rows.append(normalized_row)
 
-            if not headers:
-                continue
-
             total_rows = len(data_rows)
             total_cols = len(headers)
             total_cells = total_rows * total_cols
             missing_cells = 0
             numeric_stats: list[NumericColumnStats] = []
             numeric_indices: list[int] = []
+            identifier_indices: list[int] = []
 
             for col_idx, col_name in enumerate(headers):
                 col_values = [r[col_idx] for r in data_rows]
@@ -206,6 +229,11 @@ def profile_xlsx_file(
                 non_empty_count = total_rows - col_missing
                 # Treat column as numeric when at least 60% of non-empty values are numbers.
                 if nums and non_empty_count > 0 and (len(nums) / non_empty_count) >= 0.6:
+                    if _is_calendar_column(col_name, nums):
+                        continue
+                    if _is_identifier_column(col_name, nums):
+                        identifier_indices.append(col_idx)
+                        continue
                     numeric_indices.append(col_idx)
                     numeric_stats.append(
                         NumericColumnStats(
@@ -221,7 +249,7 @@ def profile_xlsx_file(
                     )
 
             missing_ratio = round((missing_cells / total_cells) * 100, 2) if total_cells > 0 else 0.0
-            charts = _build_charts(headers, data_rows, numeric_indices)
+            charts = _build_charts(headers, data_rows, numeric_indices, identifier_indices)
             preview_rows = [
                 [_format_preview_value(cell) for cell in row]
                 for row in data_rows[:preview_limit]

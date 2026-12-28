@@ -40,6 +40,10 @@ class PdfParser(BaseParser):
         except Exception as exc:
             raise DocumentParseError(f"PDF 파일을 읽을 수 없습니다: {exc}") from exc
 
+        # An empty password opens PDFs that only restrict printing or editing.
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise DocumentParseError("암호가 걸린 PDF입니다. 암호를 해제한 뒤 다시 추가해 주세요.")
+
         total_pages = len(reader.pages)
         if total_pages == 0:
             raise DocumentParseError("PDF에 페이지가 없습니다.")

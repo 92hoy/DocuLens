@@ -14,6 +14,7 @@ from app.services.parsers.base import (
     assemble_document,
     clean_text,
 )
+from app.services.parsers.xlsx_table import split_table
 
 
 def _format_cell_value(value: Any) -> str:
@@ -61,24 +62,29 @@ class XlsxParser(BaseParser):
         try:
             for sheet_idx, sheet in enumerate(wb.worksheets, start=1):
                 sheet_name = sheet.title.strip() or f"Sheet {sheet_idx}"
-                headers: list[str] | None = None
                 lines: list[str] = []
                 data_row_count = 0
                 truncated = False
 
-                for row in sheet.iter_rows(values_only=True):
+                preamble, header_row, data_rows = split_table(sheet.iter_rows(values_only=True))
+                if header_row is None:
+                    continue
+
+                # Report titles and notes above the table stay searchable.
+                for row in preamble:
+                    lines.append(" | ".join(v for v in map(_format_cell_value, row) if v))
+
+                # Trim trailing empty header columns to avoid noisy empty labels.
+                header_cells = [_format_cell_value(cell) for cell in header_row]
+                last_non_empty = max((i for i, v in enumerate(header_cells) if v), default=0)
+                headers = [
+                    header_cells[i] or f"열{i + 1}" for i in range(last_non_empty + 1)
+                ]
+                lines.append(f"[시트: {sheet_name}] 컬럼: " + " | ".join(headers))
+
+                for row in data_rows:
                     formatted = [_format_cell_value(cell) for cell in row]
                     if not any(formatted):
-                        continue
-
-                    if headers is None:
-                        # Trim trailing empty header columns to avoid noisy empty labels.
-                        last_non_empty = max(i for i, v in enumerate(formatted) if v)
-                        headers = [
-                            formatted[i] if formatted[i] else f"열{i + 1}"
-                            for i in range(last_non_empty + 1)
-                        ]
-                        lines.append(f"[시트: {sheet_name}] 컬럼: " + " | ".join(headers))
                         continue
 
                     data_row_count += 1

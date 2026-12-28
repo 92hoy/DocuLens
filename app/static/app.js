@@ -487,7 +487,7 @@
       els.uploadProgressBar.style.width = "100%";
       showToast(`${data.total_uploaded}개 문서가 인덱싱되었습니다.`, "success");
       if (data.errors && data.errors.length) {
-        showToast(`일부 파일 제외: ${data.errors.map((e) => e.filename).join(", ")}`, "info");
+        showToast(`일부 파일 제외: ${data.errors.map((e) => `${e.filename} (${e.reason})`).join(", ")}`, "info");
       }
 
       await Promise.all([loadDocuments(), loadStats()]);
@@ -870,7 +870,7 @@
         item.feedback_boost && Math.abs(item.feedback_boost) >= 0.001
           ? ` · 별점 ${item.feedback_boost > 0 ? "+" : ""}${(item.feedback_boost * 100).toFixed(0)}%`
           : "";
-      scoreBreakdown.textContent = `단어 ${(item.bm25_score * 100).toFixed(0)}% · 문맥 ${(item.tfidf_score * 100).toFixed(0)}%${boostText} · 조각 #${item.chunk_index}`;
+      scoreBreakdown.textContent = `결과 내 비교: 단어 ${(item.bm25_score * 100).toFixed(0)}% · 문맥 ${(item.tfidf_score * 100).toFixed(0)}%${boostText} · 조각 #${item.chunk_index}`;
 
       rightWrap.append(ratingWrap, scoreBreakdown);
       actions.append(actionLeft, rightWrap);

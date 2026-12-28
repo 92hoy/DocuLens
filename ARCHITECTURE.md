@@ -33,6 +33,8 @@
 
 - 요약 KPI: `total_rows`, `total_columns`, `missing_cells`, `missing_ratio` (%)
 - 숫자 컬럼 자동 탐지: `bool` 값을 명시적으로 제외하고 비어 있지 않은 값 중 60% 이상이 수치인 컬럼에 대해 `sum`, `mean`, `median`, `min`, `max` 산출
+- 표 머리글 탐지(`parsers/xlsx_table.py`): 보고서 제목·단위·작성일처럼 칸이 적은 윗줄을 건너뛰고 실제 머리글 행을 찾습니다. 건너뛴 줄도 검색에는 포함됩니다.
+- 연도·월·분기·일과 사번·번호·코드 컬럼은 정수여도 합계와 차트 값에서 제외하고 라벨로만 사용
 - 차트 추천 데이터셋: 날짜/기간 패턴 헤더 또는 값 비율(≥ 60%)이면 `line` 추이 차트, 아니면 `bar` 차트 + 비중 분포 `doughnut` 차트를 자동 구성(다수 카테고리는 `"기타"`로 병합)
 - 미리보기 테이블: 최대 20행(`preview_limit=20`)
 
@@ -44,11 +46,14 @@
 1. `document_ids` 및 `file_types` 필터를 정규화 이전에 먼저 적용합니다.
 2. `BM25Okapi`(NFKC 소문자 단어 + 2-gram)와 `TfidfVectorizer`(`char_wb` 2~4-gram, `sublinear_tf=True`) 점수를 안전한 Min-Max 정규화로 `[0, 1]` 범위로 맞춥니다.
 3. 노이즈 게이트: 핵심 단어(조사 제거 어간) 일치 또는 `raw_tfidf >= 0.09`를 만족하는 후보만 통과시켜 난수 질의 오탐을 차단합니다.
+4. 중복 제거: 내용(`content_hash`)과 조각 번호가 같은 결과는 한 번만 반환합니다.
+5. 일치율(`score_percent`): Min-Max 점수는 후보끼리의 상대값이라 1위가 늘 100%가 됩니다. 그래서 상위 결과가 검색어를 가장 많이 포함한 비율을 곱해 표시합니다. 순위에는 영향이 없습니다.
 
 ### 4.2 별점(1~5점) 피드백 리랭커 (`app/services/feedback_ranker.py`)
 - **질의 유사도**: $J(T_q, T_f) = \frac{|T_q \cap T_f|}{|T_q \cup T_f|}$ ($J \ge 0.25$인 과거 피드백만 반영)
 - **중심화 평점 신호**: $r = \frac{\text{rating} - 3}{2} \in [-1, +1]$
 - **클램핑 보정치**: 청크 단위(`[-0.22, +0.22]`) + 문서 단위(`[-0.08, +0.08]`)를 합산 후 `[-0.25, +0.25]`로 제한해 소수 사용자의 과도한 왜곡을 방지합니다.
+- **문서 수정 시 유지**: 동기화로 조각이 바뀌면 내용이 60% 이상 비슷한 새 조각으로 별점을 옮깁니다. 삭제되거나 완전히 다시 쓴 조각의 별점은 함께 삭제됩니다.
 - **적응형 추천 `alpha`**: 고평점(`rating >= 4`) 샘플의 BM25 기여 비율을 `PRIOR_STRENGTH=5` 베이지안 스무딩으로 기본값(`0.55`)과 결합하고 `[0.20, 0.85]` 범위로 제한합니다.
 
 ---
@@ -66,7 +71,9 @@
 
 ---
 
-## 6. XSS 방어 & 확장 포인트
+## 6. 웹 보안 & 확장 포인트
 
+- **외부 사이트 쓰기 차단**: `POST`/`DELETE` 요청의 `Origin`이 `Host`와 다르면 `403`으로 거부합니다(`ALLOWED_ORIGINS`로 예외 추가). 로그인 기능은 없으므로 신뢰하는 네트워크에서만 여세요.
+- **외부 자산 없음**: 화면과 `/docs`에 필요한 CSS·JS·글꼴은 모두 `app/static/vendor/`에서 제공합니다.
 - **하이라이트 XSS 이중 방어**: 서버(`highlighter.py`)는 raw 텍스트 기준 스팬 병합 후 모든 조각을 `html.escape(..., quote=True)` 처리하며, 클라이언트(`app.js`)는 네이티브 `setHTML` 또는 `DOMParser` allowlist(`#text`, `<mark>`)만 허용합니다.
 - **Vector DB / LLM 확장**: `HybridSearchEngine`에 밀집 임베딩 검색기를 RRF로 결합하거나, `BaseSummarizer` ABC를 상속한 OpenAI/Gemini 요약기를 `search_engine.set_summarizer(...)`로 교체할 수 있습니다.
