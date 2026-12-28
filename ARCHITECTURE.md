@@ -56,6 +56,20 @@
 - **문서 수정 시 유지**: 동기화로 조각이 바뀌면 내용이 60% 이상 비슷한 새 조각으로 별점을 옮깁니다. 삭제되거나 완전히 다시 쓴 조각의 별점은 함께 삭제됩니다.
 - **적응형 추천 `alpha`**: 고평점(`rating >= 4`) 샘플의 BM25 기여 비율을 `PRIOR_STRENGTH=5` 베이지안 스무딩으로 기본값(`0.55`)과 결합하고 `[0.20, 0.85]` 범위로 제한합니다.
 
+### 4.3 로컬 LLM(Ollama) 요약 · 근거 검증 · 자동 폴백 파이프라인 (`app/services/ollama_summarizer.py`)
+
+![DocuLens 로컬 LLM 근거 검증 및 자동 폴백 파이프라인](docs/images/rag-verification-pipeline.png)
+
+1. **Lock-Free 실행**: `HybridSearchEngine.search()`는 인덱스 스냅샷과 `summarizer` 참조만 `self._lock` 내부에서 복사한 뒤, `summarizer.summarize()`(LLM HTTP 호출 포함)는 **락 밖**에서 수행하여 문서 재인덱싱 및 `chunk_count` 조회를 블로킹하지 않습니다.
+2. **컨텍스트 예산 제어**: `build_context_block()`이 상위 `LLM_MAX_HITS`(기본 5)개 청크와 총 길이 `LLM_MAX_CONTEXT_CHARS`(기본 4,000자) 이내로 프롬프트를 제한합니다.
+3. **JSON Schema 구조화 출력**: Ollama `/api/chat` 호출 시 `stream=false`와 `format=SUMMARY_JSON_SCHEMA`(`grounded`, `sentences: [{text, citations}]`)를 강제합니다.
+4. **순수 함수 기반 인용 검증 게이트**:
+   - `parse_llm_summary_payload()`: 코드 펜스 제거 및 JSON/스키마 유효성 검사
+   - `verify_and_filter_sentences()`: 빈 텍스트, 빈/비리스트 인용, `bool`/비정수 인용, 실제 검색 결과 `rank` 범위를 벗어난 인용이 하나라도 포함된 문장을 즉시 폐기하고 중복 인용을 정리
+   - `build_verified_summary()`: `grounded=false` 또는 검증 통과 문장 0개 시 사유(`invalid_json`, `ungrounded`, `no_valid_citations`)를 반환
+5. **무중단 자동 폴백**: 검증 탈락, HTTP 오류, 타임아웃(`timeout`), 연결 실패(`unreachable`) 시 `ExtractiveSummarizer`로 즉시 전환하며 `SummaryResult.engine`에 `extractive-fallback(ollama:<model>:<reason>)`을 기록합니다.
+6. **경량 헬스 프로브 &amp; 런타임 전환 보안**: `/api/health`는 `extractive` 모드에서 네트워크 호출 0건(`disabled`), `ollama` 모드에서는 `1.5s` 타임아웃 + `15s` TTL 캐시를 사용합니다. `POST /api/settings/summarizer`는 SSRF 방지를 위해 `localhost`/`127.0.0.1`/`::1` 또는 환경변수에 사전 설정된 호스트만 허용합니다.
+
 ---
 
 ## 5. 로컬 폴더 재귀 스캔 보안 모델 (`app/services/folder_sync.py`)
