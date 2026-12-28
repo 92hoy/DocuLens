@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.db.database import SessionLocal, init_db
 from app.services.search_engine import search_engine
 from app.services.seeder import seed_sample_documents
+from app.services.summarizer import build_summarizer
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -22,6 +23,7 @@ BASE_DIR = Path(__file__).resolve().parent
 async def lifespan(_: FastAPI):
     settings.upload_path.mkdir(parents=True, exist_ok=True)
     init_db()
+    search_engine.set_summarizer(build_summarizer(settings))
     db = SessionLocal()
     try:
         if settings.AUTO_SEED_SAMPLE_DOCS:

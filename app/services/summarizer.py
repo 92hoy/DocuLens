@@ -103,3 +103,21 @@ class ExtractiveSummarizer(BaseSummarizer):
             sentences=selected,
             engine=self.engine_name,
         )
+
+
+def build_summarizer(app_settings) -> BaseSummarizer:
+    """Instantiate the configured summarizer (`extractive` default or `ollama`)."""
+    if getattr(app_settings, "llm_provider_normalized", "extractive") == "ollama":
+        from app.services.ollama_summarizer import OllamaSummarizer
+
+        return OllamaSummarizer(
+            base_url=app_settings.validated_ollama_base_url,
+            model=app_settings.OLLAMA_MODEL,
+            timeout_seconds=app_settings.OLLAMA_TIMEOUT_SECONDS,
+            health_timeout_seconds=app_settings.OLLAMA_HEALTH_TIMEOUT_SECONDS,
+            max_hits=app_settings.LLM_MAX_HITS,
+            max_context_chars=app_settings.LLM_MAX_CONTEXT_CHARS,
+            fallback=ExtractiveSummarizer(),
+        )
+    return ExtractiveSummarizer()
+

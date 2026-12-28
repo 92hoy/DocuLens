@@ -103,6 +103,11 @@ class HybridSearchEngine:
             self._summarizer = summarizer
 
     @property
+    def summarizer(self) -> BaseSummarizer:
+        with self._lock:
+            return self._summarizer
+
+    @property
     def chunk_count(self) -> int:
         with self._lock:
             return len(self._chunks)
@@ -383,6 +388,8 @@ class HybridSearchEngine:
                 )
             )
 
+        # Summarization (including local LLM HTTP calls) runs strictly outside self._lock
+        # so index reads, chunk_count checks, and document rebuilds never block.
         summary = summarizer.summarize(cleaned_query, summary_hits)
         latency_ms = round((time.perf_counter() - started) * 1000, 2)
 

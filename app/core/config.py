@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -37,6 +38,15 @@ class Settings(BaseSettings):
     DEFAULT_TOP_K: int = 5
     DEFAULT_ALPHA: float = 0.55
 
+    # Local LLM (Ollama) grounded RAG summarization settings (default: extractive).
+    LLM_PROVIDER: str = "extractive"
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODEL: str = "qwen2.5:3b"
+    OLLAMA_TIMEOUT_SECONDS: float = 30.0
+    OLLAMA_HEALTH_TIMEOUT_SECONDS: float = 1.5
+    LLM_MAX_HITS: int = 5
+    LLM_MAX_CONTEXT_CHARS: int = 4000
+
     AUTO_SEED_SAMPLE_DOCS: bool = True
 
     @property
@@ -72,6 +82,21 @@ class Settings(BaseSettings):
                 continue
             roots.append(Path(cleaned).expanduser().resolve())
         return roots
+
+    @property
+    def llm_provider_normalized(self) -> str:
+        provider = self.LLM_PROVIDER.strip().lower()
+        return provider if provider in {"extractive", "ollama"} else "extractive"
+
+    @property
+    def validated_ollama_base_url(self) -> str:
+        raw = self.OLLAMA_BASE_URL.strip().rstrip("/")
+        parsed = urlsplit(raw)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError(
+                f"Invalid OLLAMA_BASE_URL ({self.OLLAMA_BASE_URL!r}): must use http or https with a host."
+            )
+        return raw
 
 
 @lru_cache(maxsize=1)
