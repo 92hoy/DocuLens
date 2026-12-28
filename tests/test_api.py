@@ -69,6 +69,7 @@ def test_search_endpoint_returns_summary_highlights_and_context(isolated_env):
 def test_upload_detail_chunks_search_and_delete_lifecycle(isolated_env):
     client = isolated_env["client"]
     pdf_bytes = (SAMPLE_DIR / "platform_sla_handbook.pdf").read_bytes()
+    pdf_bytes += b"\n% edited copy"  # Differs from the seeded sample, so it is not a duplicate.
 
     files = [
         (

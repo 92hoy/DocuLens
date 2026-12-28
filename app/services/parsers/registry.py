@@ -1,11 +1,14 @@
 """Extensible parser registry implementing a strategy dispatcher by file extension."""
 
+import logging
 from pathlib import Path
 
 from app.services.parsers.base import BaseParser, DocumentParseError, ParsedDocument
 from app.services.parsers.docx_parser import DocxParser
 from app.services.parsers.text_parsers import MarkdownParser, PdfParser, TxtParser
 from app.services.parsers.xlsx_parser import XlsxParser
+
+logger = logging.getLogger(__name__)
 
 
 class ParserRegistry:
@@ -37,7 +40,14 @@ class ParserRegistry:
         if not content:
             raise DocumentParseError("빈 파일은 업로드할 수 없습니다.")
         parser = self.get_parser(filename)
-        return parser.parse(content, filename)
+        try:
+            return parser.parse(content, filename)
+        except DocumentParseError:
+            raise
+        except Exception as exc:
+            # One damaged file must never abort a whole upload batch or folder sync.
+            logger.warning("Unexpected parser failure for %s", filename, exc_info=True)
+            raise DocumentParseError("파일이 손상되었거나 지원하지 않는 구조라 읽을 수 없습니다.") from exc
 
     def parse_file(self, file_path: Path, filename: str | None = None) -> ParsedDocument:
         target_name = filename or file_path.name

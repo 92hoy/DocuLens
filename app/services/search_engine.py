@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models.models import Chunk, Document, SearchLog
 from app.schemas.schemas import SearchResponse, SearchResultItem
-from app.services.highlighter import highlight_text
+from app.services.highlighter import extract_highlight_terms, highlight_text
 from app.services.summarizer import BaseSummarizer, ExtractiveSummarizer, HitForSummary
 
 _TOKEN_RE = re.compile(r"[0-9A-Za-z가-힣]+")
@@ -29,6 +29,7 @@ class IndexedChunk:
     char_start: int
     char_end: int
     content: str
+    content_hash: str
 
 
 def tokenize_for_bm25(text: str) -> list[str]:
@@ -58,6 +59,34 @@ def _min_max_normalize(values: np.ndarray, *, treat_constant_positive_as_raw: bo
     return (values - v_min) / (v_max - v_min)
 
 
+def _query_coverage(query: str, text: str) -> float:
+    """Return how much of the query's vocabulary appears in `text`, from 0 to 1.
+
+    Min-Max scores only rank candidates against each other, so the best one always reaches 1.0.
+    Coverage adds the missing absolute signal of whether that best candidate matches at all.
+    """
+    haystack = unicodedata.normalize("NFKC", text).lower()
+    words = _TOKEN_RE.findall(unicodedata.normalize("NFKC", query).lower())
+    word_variants = [variants for word in words if (variants := extract_highlight_terms(word))]
+    if not word_variants:
+        # Only single letters or stopwords were typed, so match them literally.
+        word_variants = [[word] for word in words]
+    if not word_variants:
+        return 0.0
+
+    total = 0.0
+    for variants in word_variants:
+        if any(variant in haystack for variant in variants):
+            total += 1.0
+            continue
+        # Inflected Korean words ("연락하나요") still share part of their stem with the text.
+        stem = min(variants, key=len)
+        pairs = [stem[i : i + 2] for i in range(len(stem) - 1)]
+        if pairs:
+            total += sum(pair in haystack for pair in pairs) / len(pairs)
+    return total / len(word_variants)
+
+
 class HybridSearchEngine:
     """Thread-safe in-memory hybrid index combining BM25Okapi and TF-IDF char_wb cosine similarity."""
 
@@ -81,7 +110,7 @@ class HybridSearchEngine:
     def rebuild_from_db(self, db: Session) -> int:
         """Reload all chunks from the database and rebuild both BM25 and TF-IDF indexes."""
         rows = (
-            db.query(Chunk, Document.filename, Document.file_type)
+            db.query(Chunk, Document.filename, Document.file_type, Document.content_hash)
             .join(Document, Chunk.document_id == Document.id)
             .order_by(Chunk.document_id.asc(), Chunk.chunk_index.asc())
             .all()
@@ -99,8 +128,9 @@ class HybridSearchEngine:
                 char_start=chunk.char_start,
                 char_end=chunk.char_end,
                 content=chunk.content,
+                content_hash=content_hash,
             )
-            for chunk, filename, file_type in rows
+            for chunk, filename, file_type, content_hash in rows
         ]
 
         if not indexed:
@@ -237,7 +267,6 @@ class HybridSearchEngine:
         combined = alpha * norm_bm25 + (1.0 - alpha) * norm_tfidf
 
         from app.services.feedback_ranker import MAX_TOTAL_ADJUSTMENT, feedback_ranker
-        from app.services.highlighter import extract_highlight_terms
 
         q_word_tokens = set(extract_highlight_terms(cleaned_query)) or {
             t for t in _TOKEN_RE.findall(unicodedata.normalize("NFKC", cleaned_query).lower()) if len(t) >= 2
@@ -286,7 +315,32 @@ class HybridSearchEngine:
             )
 
         scored_candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
-        top_items = scored_candidates[:top_k]
+
+        # The same file can be registered twice (sample + synced folder); show each passage once.
+        top_items: list[tuple[float, float, float, float, float, float, int]] = []
+        seen_passages: set[tuple[str, int]] = set()
+        for candidate in scored_candidates:
+            c_meta = chunks[candidate[-1]]
+            passage = (c_meta.content_hash, c_meta.chunk_index)
+            if passage in seen_passages:
+                continue
+            seen_passages.add(passage)
+            top_items.append(candidate)
+            if len(top_items) >= top_k:
+                break
+
+        # Scale the displayed percentage by the best match so weak result sets look weak.
+        # One shared factor keeps percentages in the same order as the ranking.
+        match_strength = max(
+            (
+                _query_coverage(
+                    cleaned_query,
+                    f"{chunks[i].section_title or ''} {chunks[i].filename} {chunks[i].content}",
+                )
+                for *_, i in top_items
+            ),
+            default=0.0,
+        )
 
         results: list[SearchResultItem] = []
         summary_hits: list[HitForSummary] = []
@@ -309,7 +363,7 @@ class HybridSearchEngine:
                     char_start=c.char_start,
                     char_end=c.char_end,
                     score=score_rounded,
-                    score_percent=round(score_rounded * 100, 1),
+                    score_percent=round(score_rounded * match_strength * 100, 1),
                     bm25_score=round(n_bm25, 4),
                     tfidf_score=round(n_tfidf, 4),
                     feedback_boost=round(boost, 4),

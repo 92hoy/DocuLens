@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     ALLOWED_SCAN_ROOTS: str = "./sample_docs,./data"
     MAX_SCAN_FILES: int = 200
 
+    # Comma-separated extra origins (e.g. https://docs.example.com) allowed to send write requests.
+    ALLOWED_ORIGINS: str = ""
+
     DEFAULT_TOP_K: int = 5
     DEFAULT_ALPHA: float = 0.55
 
@@ -51,6 +54,14 @@ class Settings(BaseSettings):
     @property
     def max_file_bytes(self) -> int:
         return self.MAX_FILE_SIZE_MB * 1024 * 1024
+
+    @property
+    def allowed_origin_set(self) -> set[str]:
+        return {
+            origin.strip().rstrip("/").lower()
+            for origin in self.ALLOWED_ORIGINS.split(",")
+            if origin.strip()
+        }
 
     @property
     def allowed_scan_root_paths(self) -> list[Path]:

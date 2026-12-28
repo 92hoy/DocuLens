@@ -1,8 +1,11 @@
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -43,6 +46,9 @@ app = FastAPI(
         "엑셀 지표 분석, 별점 피드백 학습형 리랭킹, 안전한 로컬 폴더 증분 동기화를 제공합니다."
     ),
     lifespan=lifespan,
+    # The bundled docs pages load assets from a CDN; `/docs` below serves local copies instead.
+    docs_url=None,
+    redoc_url=None,
     openapi_tags=[
         {"name": "Search", "description": "하이브리드 검색 및 근거 요약 API"},
         {"name": "Documents", "description": "문서 업로드·조회·청크·엑셀 분석·삭제 API"},
@@ -59,6 +65,47 @@ app.include_router(documents.router)
 app.include_router(search.router)
 app.include_router(feedback.router)
 app.include_router(folders.router)
+
+_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+@app.middleware("http")
+async def block_cross_site_writes(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """Reject state-changing requests that another website sends through the user's browser.
+
+    Browsers attach `Origin` to such requests. Clients without it (curl, scripts) are not affected.
+    """
+    origin = request.headers.get("origin")
+    if request.method not in _SAFE_METHODS and origin is not None:
+        same_origin = urlsplit(origin).netloc.lower() == request.headers.get("host", "").lower()
+        if not same_origin and origin.rstrip("/").lower() not in settings.allowed_origin_set:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "다른 사이트에서 보낸 요청이라 차단했습니다."},
+            )
+    return await call_next(request)
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(_: Request, __: Exception) -> JSONResponse:
+    """Return JSON so the UI can show a readable message; the traceback is still logged."""
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "서버에서 예상하지 못한 오류가 발생했습니다. 실행 창의 로그를 확인해 주세요."},
+    )
+
+
+@app.get("/docs", include_in_schema=False)
+def swagger_docs() -> HTMLResponse:
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url or "/openapi.json",
+        title=f"{app.title} - Swagger UI",
+        swagger_js_url="/static/vendor/swagger-ui-bundle.js",
+        swagger_css_url="/static/vendor/swagger-ui.css",
+        swagger_favicon_url="data:,",
+    )
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
